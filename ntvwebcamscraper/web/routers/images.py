@@ -17,7 +17,8 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from ntvwebcamscraper.config import config
 from ntvwebcamscraper.models import Image
@@ -46,6 +47,25 @@ class ImageList(BaseModel):
     next_cursor: str | None
 
 
+class LatestImages(BaseModel):
+    images: list[ImageSummary]
+
+
+type CameraFilter = Annotated[
+    list[str] | None,
+    Query(description="Only include these cameras. Repeat to pass several."),
+]
+
+
+def _summary(request: Request, image: Image) -> ImageSummary:
+    return ImageSummary(
+        id=image.id,
+        camera=image.camera,
+        captured_at=from_storage(image.captured_at),
+        url=request.app.url_path_for("get_image", image_id=image.id),
+    )
+
+
 def _encode_cursor(image: Image) -> str:
     raw = f"{image.captured_at.isoformat()}|{image.id}"
     return base64.urlsafe_b64encode(raw.encode()).decode()
@@ -72,10 +92,7 @@ async def list_images(
     db: DatabaseSession,
     start: datetime,
     end: datetime,
-    camera: Annotated[
-        list[str] | None,
-        Query(description="Only list these cameras. Repeat to pass several."),
-    ] = None,
+    camera: CameraFilter = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     cursor: str | None = None,
 ) -> ImageList:
@@ -106,17 +123,54 @@ async def list_images(
     )
     page = rows[:limit]
     return ImageList(
-        images=[
-            ImageSummary(
-                id=image.id,
-                camera=image.camera,
-                captured_at=from_storage(image.captured_at),
-                url=request.app.url_path_for("get_image", image_id=image.id),
-            )
-            for image in page
-        ],
+        images=[_summary(request, image) for image in page],
         next_cursor=_encode_cursor(page[-1]) if len(rows) > limit else None,
     )
+
+
+# Registered before /{image_id}, which would otherwise match "latest".
+@router.get("/latest")
+async def get_latest_images(
+    request: Request,
+    db: DatabaseSession,
+    camera: CameraFilter = None,
+) -> LatestImages:
+    """Return the most recent image from each camera, ordered by camera.
+
+    Cameras that have stopped capturing still appear with their last image;
+    check `captured_at` if freshness matters.
+    """
+    # Walk the distinct cameras with one index seek each (a loose index scan;
+    # SQLite won't do this itself), then seek each camera's newest image. A
+    # GROUP BY / max() would scan every row on each call.
+    walk = aliased(Image)
+    cameras = select(func.min(walk.camera).label("camera")).cte(
+        "cameras", recursive=True
+    )
+    following = aliased(Image)
+    cameras = cameras.union_all(
+        select(
+            select(func.min(following.camera))
+            .where(following.camera > cameras.c.camera)
+            .scalar_subquery()
+        ).where(cameras.c.camera.is_not(None))
+    )
+    newest = aliased(Image)
+    newest_id = (
+        select(newest.id)
+        .where(newest.camera == cameras.c.camera)
+        .order_by(newest.captured_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    ids = select(newest_id).where(cameras.c.camera.is_not(None))
+    if camera:
+        ids = ids.where(cameras.c.camera.in_(camera))
+
+    images = await db.scalars(
+        select(Image).where(Image.id.in_(ids)).order_by(Image.camera)
+    )
+    return LatestImages(images=[_summary(request, image) for image in images])
 
 
 def _strip_weak(tag: str) -> str:
