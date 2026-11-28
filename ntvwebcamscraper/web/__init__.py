@@ -9,7 +9,7 @@ from scheduler import Scheduler
 from ntvwebcamscraper.config import config
 from ntvwebcamscraper.database import engine, upgrade_database
 from ntvwebcamscraper.web.auth import verifier
-from ntvwebcamscraper.web.routers import images
+from ntvwebcamscraper.web.routers import coverage, images
 from ntvwebcamscraper.webcams import save_all_camera_images
 
 
@@ -47,3 +47,4 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(images.router)
+app.include_router(coverage.router)

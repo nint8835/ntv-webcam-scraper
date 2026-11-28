@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import DateTime, Integer, Select, UniqueConstraint, select
+from sqlalchemy import DateTime, Index, Integer, Select, UniqueConstraint, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,7 +25,10 @@ class Image(Base):
     weekday: Mapped[int]
     path: Mapped[str]
 
-    __table_args__ = (UniqueConstraint("camera", "captured_at"),)
+    __table_args__ = (
+        UniqueConstraint("camera", "captured_at"),
+        Index("ix_images_captured_at_camera", "captured_at", "camera"),
+    )
 
     @classmethod
     async def add(cls, camera: str, timestamp: datetime, path: Path) -> None:
