@@ -27,6 +27,7 @@ ALLOWED_ALGORITHMS = frozenset(
 )
 # Minimum time between forced JWKS refreshes triggered by an unknown key ID.
 MIN_REFRESH_INTERVAL = 60.0
+REFRESH_FAILURE_COOLDOWN = 10.0
 
 
 class ErrorResponse(BaseModel):
@@ -60,7 +61,8 @@ class Principal(BaseModel):
 class _IssuerKeys:
     def __init__(self) -> None:
         self.keys: dict[str, dict[str, Any]] = {}
-        self.fetched_at: float = 0.0
+        self.fetched_at = float("-inf")
+        self.retry_at = float("-inf")
         self.lock = asyncio.Lock()
 
 
@@ -113,8 +115,14 @@ class OIDCVerifier:
             if stale or (
                 kid not in cache.keys and now - cache.fetched_at >= MIN_REFRESH_INTERVAL
             ):
-                cache.keys = await self._fetch_keys(issuer)
-                cache.fetched_at = now
+                if now < cache.retry_at:
+                    raise _keys_unavailable()
+                try:
+                    cache.keys = await self._fetch_keys(issuer)
+                except (httpx.HTTPError, ValueError, KeyError) as e:
+                    cache.retry_at = time.monotonic() + REFRESH_FAILURE_COOLDOWN
+                    raise _keys_unavailable() from e
+                cache.fetched_at = time.monotonic()
             return cache.keys.get(kid)
 
     async def verify(self, token: str) -> Principal:
@@ -137,13 +145,7 @@ class OIDCVerifier:
         if algorithm not in ALLOWED_ALGORITHMS:
             raise _unauthorized("Unsupported signing algorithm")
 
-        try:
-            jwk = await self._get_key(issuer, kid)
-        except (httpx.HTTPError, ValueError, KeyError) as e:
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                "Unable to fetch issuer signing keys",
-            ) from e
+        jwk = await self._get_key(issuer, kid)
         if jwk is None:
             raise _unauthorized("Unknown signing key")
         if jwk.get("alg", algorithm) != algorithm:
@@ -171,6 +173,12 @@ class OIDCVerifier:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Subject is not permitted")
 
         return Principal(issuer=issuer, subject=subject, claims=claims)
+
+
+def _keys_unavailable() -> HTTPException:
+    return HTTPException(
+        status.HTTP_503_SERVICE_UNAVAILABLE, "Unable to fetch issuer signing keys"
+    )
 
 
 def _unauthorized(detail: str) -> HTTPException:

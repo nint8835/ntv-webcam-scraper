@@ -2,7 +2,6 @@
 
 ## Correctness and reliability
 
-- [ ] Add a per-issuer retry cooldown after failed [JWKS refreshes](ntvwebcamscraper/web/auth.py). Concurrent requests should share one failed attempt and receive 503 when no usable keys are available.
 - [ ] Validate discovery documents and key sets in [the OIDC verifier](ntvwebcamscraper/web/auth.py). Return 503 for malformed provider responses and 401 for invalid credentials.
 - [ ] Validate [image IDs and decoded cursor IDs](ntvwebcamscraper/web/routers/images.py) against SQLite's signed 64-bit integer range before querying. Return 422 for out-of-range values.
 - [ ] Align the [image listing endpoint](ntvwebcamscraper/web/routers/images.py) with its OpenAPI 422 schema. Use FastAPI's standard validation error format for invalid cursors or document both response shapes.
