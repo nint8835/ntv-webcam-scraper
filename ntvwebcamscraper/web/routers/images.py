@@ -75,8 +75,8 @@ def _decode_cursor(cursor: str) -> tuple[datetime, int]:
         image_id = int(raw_id)
         if not 0 <= image_id <= SQLITE_INT_MAX:
             raise ValueError("Image ID out of range")
-        return datetime.fromisoformat(timestamp), image_id
-    except ValueError as e:
+        return to_storage(datetime.fromisoformat(timestamp)), image_id
+    except (ValueError, OverflowError) as e:
         raise ValueError("Invalid cursor") from e
 
 
@@ -100,14 +100,14 @@ async def list_images(
     Pass a coverage bucket's `start` and `end` to list the images it counted.
     Naive datetimes are interpreted in the capture timezone.
     """
-    q = select(Image).where(
-        Image.captured_at >= to_storage(start),
-        Image.captured_at < to_storage(end),
-    )
+    lower = to_storage(start)
+    q = select(Image).where(Image.captured_at < to_storage(end))
     if camera:
         q = q.where(Image.camera.in_(camera))
     if cursor is not None:
         after_ts, after_id = cursor
+        # Give SQLite an index lower bound even when the cursor predicate uses OR.
+        lower = max(lower, after_ts)
         q = q.where(
             or_(
                 Image.captured_at > after_ts,
@@ -115,6 +115,7 @@ async def list_images(
             )
         )
 
+    q = q.where(Image.captured_at >= lower)
     q = q.order_by(Image.captured_at, Image.id).limit(limit + 1)
     rows = (await db.scalars(q)).all()
     page = rows[:limit]

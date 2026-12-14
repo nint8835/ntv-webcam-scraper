@@ -15,6 +15,7 @@ from .models import Image
 
 WEBCAMS_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24"
 FRAME_TIMEOUT_SECONDS = 30
+IMAGE_CODECS = {"jpg": "mjpeg", "jpeg": "mjpeg", "tif": "tiff", "webp": "libwebp"}
 
 # The site no longer exposes the slugs used by existing archives and config. Keep
 # mapping its feed titles back to those stable identifiers.
@@ -85,14 +86,39 @@ def get_stream_hls_url(feed_url: str) -> str:
     return response.json()["entry"][0]["content"]["src"]
 
 
+def _write_frame(output_path: Path, frame: bytes) -> None:
+    try:
+        file = output_path.open("xb")
+    except FileNotFoundError:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        file = output_path.open("xb")
+
+    try:
+        with file:
+            file.write(frame)
+    except OSError:
+        output_path.unlink(missing_ok=True)
+        raise
+
+
 async def save_stream_frame(hls_url: str, output_path: Path) -> None:
-    command = ffmpeg.input(hls_url).output(str(output_path), vframes=1).compile()
+    extension = output_path.suffix[1:].lower()
+    codec = IMAGE_CODECS.get(extension, extension)
+    command = (
+        ffmpeg.input(hls_url)
+        .output("pipe:1", format="image2pipe", vcodec=codec, vframes=1)
+        .global_args("-abort_on", "empty_output")
+        .compile()
+    )
     process = await asyncio.create_subprocess_exec(
-        *command, stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+        *command,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
     try:
         async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
-            _, stderr = await process.communicate()
+            frame, stderr = await process.communicate()
     except TimeoutError as e:
         raise TimeoutError(f"ffmpeg timed out after {FRAME_TIMEOUT_SECONDS}s") from e
     finally:
@@ -101,6 +127,9 @@ async def save_stream_frame(hls_url: str, output_path: Path) -> None:
             await process.communicate()
     if process.returncode:
         raise RuntimeError(f"ffmpeg error: {stderr.decode(errors='replace')}")
+    if not frame:
+        raise RuntimeError("ffmpeg produced no image")
+    await asyncio.to_thread(_write_frame, output_path, frame)
 
 
 def _prepare_capture(camera: Camera) -> tuple[str, datetime, Path]:
@@ -116,7 +145,6 @@ def _prepare_capture(camera: Camera) -> tuple[str, datetime, Path]:
         / f"{timestamp.day:02d}"
         / filename
     )
-    (config.output_path / relative_path).parent.mkdir(parents=True, exist_ok=True)
     return stream_hls_url, timestamp, relative_path
 
 

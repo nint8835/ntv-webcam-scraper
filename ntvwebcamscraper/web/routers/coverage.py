@@ -43,6 +43,8 @@ router = APIRouter(prefix="/api/coverage", tags=["coverage"])
 # Cache periods that are entirely in the past for longer than ones still filling.
 PAST_MAX_AGE = 3600
 CURRENT_MAX_AGE = 60
+# A capture can still be encoding or committing after its period ends.
+CAPTURE_GRACE = timedelta(minutes=1)
 
 
 class Resolution(StrEnum):
@@ -185,6 +187,18 @@ async def _buckets(
     for bucket_key, camera_name, count in await db.execute(q):
         counts.setdefault(bucket_key, {})[camera_name] = count
 
+    return _build_buckets(request, start, end, resolution, camera, counts)
+
+
+def _build_buckets(
+    request: Request,
+    start: datetime,
+    end: datetime,
+    resolution: Resolution,
+    camera: list[str] | None,
+    counts: dict[str, dict[str, int]],
+) -> list[Bucket]:
+    spec = _SPECS[resolution]
     interval = config.interval.total_seconds()
     current = now().astimezone(UTC)
     buckets = []
@@ -209,7 +223,8 @@ async def _buckets(
 
 
 def _set_cache_headers(response: Response, end: datetime) -> None:
-    max_age = PAST_MAX_AGE if to_utc(end) <= now() else CURRENT_MAX_AGE
+    settled = now().astimezone(UTC) - to_utc(end) >= CAPTURE_GRACE
+    max_age = PAST_MAX_AGE if settled else CURRENT_MAX_AGE
     response.headers["cache-control"] = f"public, max-age={max_age}"
 
 
@@ -223,12 +238,12 @@ async def _period(
     camera: list[str] | None,
 ) -> CoverageResponse:
     end = _advance(start, period)
+    _set_cache_headers(response, end)
     buckets = await _buckets(db, request, start, end, resolution, camera)
     totals: dict[str, int] = {}
     for bucket in buckets:
         for camera_name, count in bucket.counts.items():
             totals[camera_name] = totals.get(camera_name, 0) + count
-    _set_cache_headers(response, end)
     return CoverageResponse(
         start=from_storage(start),
         end=from_storage(end),
@@ -261,39 +276,49 @@ async def get_coverage_overview(
 async def _load_overview(
     db: AsyncSession, request: Request, camera: list[str] | None
 ) -> OverviewResponse:
+    # Derive both summaries from one snapshot, even if a capture commits mid-request.
+    year = func.substr(
+        Image.captured_at, 1, _SPECS[Resolution.YEAR].prefix_length, type_=String
+    )
     q = (
         select(
             Image.camera,
+            year,
             func.count(),
             func.min(Image.captured_at),
             func.max(Image.captured_at),
         )
-        .group_by(Image.camera)
-        .order_by(Image.camera)
+        .group_by(Image.camera, year)
+        .order_by(Image.camera, year)
     )
     if camera:
         q = q.where(Image.camera.in_(camera))
-    cameras = [
-        CameraSummary(
-            camera=camera_name,
-            image_count=count,
-            first_captured_at=from_storage(first),
-            last_captured_at=from_storage(last),
-        )
-        for camera_name, count, first, last in await db.execute(q)
-    ]
+    counts: dict[str, dict[str, int]] = {}
+    cameras: list[CameraSummary] = []
+    for name, year_key, count, first, last in await db.execute(q):
+        counts.setdefault(year_key, {})[name] = count
+        if cameras and cameras[-1].camera == name:
+            cameras[-1].image_count += count
+            cameras[-1].last_captured_at = from_storage(last)
+        else:
+            cameras.append(
+                CameraSummary(
+                    camera=name,
+                    image_count=count,
+                    first_captured_at=from_storage(first),
+                    last_captured_at=from_storage(last),
+                )
+            )
 
     years: list[Bucket] = []
-    if cameras:
-        first_year = min(c.first_captured_at.year for c in cameras)
-        last_year = max(c.last_captured_at.year for c in cameras)
-        years = await _buckets(
-            db,
+    if counts:
+        years = _build_buckets(
             request,
-            datetime(first_year, 1, 1),
-            datetime(last_year + 1, 1, 1),
+            datetime(int(min(counts)), 1, 1),
+            datetime(int(max(counts)) + 1, 1, 1),
             Resolution.YEAR,
             camera,
+            counts,
         )
 
     return OverviewResponse(
