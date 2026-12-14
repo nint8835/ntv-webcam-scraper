@@ -14,6 +14,7 @@ from .config import config
 from .models import Image
 
 WEBCAMS_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24"
+FRAME_TIMEOUT_SECONDS = 30
 
 # The site no longer exposes the slugs used by existing archives and config. Keep
 # mapping its feed titles back to those stable identifiers.
@@ -84,18 +85,26 @@ def get_stream_hls_url(feed_url: str) -> str:
     return response.json()["entry"][0]["content"]["src"]
 
 
-def save_stream_frame(hls_url: str, output_path: Path) -> None:
+async def save_stream_frame(hls_url: str, output_path: Path) -> None:
+    command = ffmpeg.input(hls_url).output(str(output_path), vframes=1).compile()
+    process = await asyncio.create_subprocess_exec(
+        *command, stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+    )
     try:
-        ffmpeg.input(hls_url).output(str(output_path), vframes=1).run(
-            capture_stdout=True, capture_stderr=True
-        )
-    except ffmpeg.Error as e:
-        raise RuntimeError(f"ffmpeg error: {e.stderr.decode()}") from e
+        async with asyncio.timeout(FRAME_TIMEOUT_SECONDS):
+            _, stderr = await process.communicate()
+    except TimeoutError as e:
+        raise TimeoutError(f"ffmpeg timed out after {FRAME_TIMEOUT_SECONDS}s") from e
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.communicate()
+    if process.returncode:
+        raise RuntimeError(f"ffmpeg error: {stderr.decode(errors='replace')}")
 
 
-def _capture_camera_frame(camera: Camera) -> tuple[datetime, Path]:
+def _prepare_capture(camera: Camera) -> tuple[str, datetime, Path]:
     stream_hls_url = get_stream_hls_url(camera.feed_url)
-
     timestamp = datetime.now(tz=ZoneInfo("America/St_Johns"))
     filename = timestamp.strftime(
         config.output_file_name_format + "." + config.output_file_format
@@ -107,16 +116,16 @@ def _capture_camera_frame(camera: Camera) -> tuple[datetime, Path]:
         / f"{timestamp.day:02d}"
         / filename
     )
-    output_path = config.output_path / relative_path
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    save_stream_frame(stream_hls_url, output_path)
-    return timestamp, relative_path
+    (config.output_path / relative_path).parent.mkdir(parents=True, exist_ok=True)
+    return stream_hls_url, timestamp, relative_path
 
 
 async def save_camera_image(camera: Camera) -> None:
     print("Saving image for", camera.name)
-    timestamp, relative_path = await asyncio.to_thread(_capture_camera_frame, camera)
+    stream_hls_url, timestamp, relative_path = await asyncio.to_thread(
+        _prepare_capture, camera
+    )
+    await save_stream_frame(stream_hls_url, config.output_path / relative_path)
     await Image.add(camera.slug, timestamp, relative_path)
 
     print("Saved image for", camera.name)

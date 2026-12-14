@@ -11,7 +11,7 @@ class Config(BaseSettings):
     output_path: Path = Path("images")
     output_file_name_format: str = "%Y-%m-%d %H-%M-%S"
     output_file_format: str = "jpg"
-    interval: timedelta = timedelta(minutes=5)
+    interval: timedelta = Field(default=timedelta(minutes=5), gt=timedelta(0))
     db_filename: str = "images.db"
     init_on_startup: bool = True
     host: str = "127.0.0.1"
@@ -22,7 +22,7 @@ class Config(BaseSettings):
 
     oidc_subjects: dict[str, list[str]] = {}
     oidc_audience: str = "ntv-webcam-scraper"
-    oidc_jwks_cache_ttl: timedelta = timedelta(hours=1)
+    oidc_jwks_cache_ttl: timedelta = Field(default=timedelta(hours=1), gt=timedelta(0))
 
     @property
     def db_path(self) -> Path:

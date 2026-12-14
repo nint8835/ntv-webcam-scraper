@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AnyHttpUrl, BaseModel
 
 from ntvwebcamscraper.config import config
+from ntvwebcamscraper.web.schemas import ErrorResponse
 
 # Only asymmetric algorithms; never trust a token to pick HS* or "none".
 ALLOWED_ALGORITHMS = frozenset(
@@ -28,10 +29,6 @@ ALLOWED_ALGORITHMS = frozenset(
 # Minimum time between forced JWKS refreshes triggered by an unknown key ID.
 MIN_REFRESH_INTERVAL = 60.0
 REFRESH_FAILURE_COOLDOWN = 10.0
-
-
-class ErrorResponse(BaseModel):
-    detail: str
 
 
 # OpenAPI documentation for the errors require_auth can raise; attach to any
@@ -237,6 +234,3 @@ async def require_auth(
     if credentials is None:
         raise _unauthorized("Missing bearer token")
     return await verifier.verify(credentials.credentials)
-
-
-type Auth = Annotated[Principal, Depends(require_auth)]

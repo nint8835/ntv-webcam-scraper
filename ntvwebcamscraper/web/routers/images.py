@@ -22,8 +22,9 @@ from sqlalchemy.orm import aliased
 
 from ntvwebcamscraper.config import config
 from ntvwebcamscraper.models import Image
-from ntvwebcamscraper.web.auth import AUTH_RESPONSES, ErrorResponse, require_auth
+from ntvwebcamscraper.web.auth import AUTH_RESPONSES, require_auth
 from ntvwebcamscraper.web.dependencies import DatabaseSession
+from ntvwebcamscraper.web.schemas import CameraFilter, ErrorResponse
 from ntvwebcamscraper.web.timestamps import from_storage, to_storage
 
 SQLITE_INT_MAX = (1 << 63) - 1
@@ -51,12 +52,6 @@ class ImageList(BaseModel):
 
 class LatestImages(BaseModel):
     images: list[ImageSummary]
-
-
-type CameraFilter = Annotated[
-    list[str] | None,
-    Query(description="Only include these cameras. Repeat to pass several."),
-]
 
 
 def _summary(request: Request, image: Image) -> ImageSummary:
@@ -120,11 +115,8 @@ async def list_images(
             )
         )
 
-    rows = list(
-        (
-            await db.scalars(q.order_by(Image.captured_at, Image.id).limit(limit + 1))
-        ).all()
-    )
+    q = q.order_by(Image.captured_at, Image.id).limit(limit + 1)
+    rows = (await db.scalars(q)).all()
     page = rows[:limit]
     return ImageList(
         images=[_summary(request, image) for image in page],

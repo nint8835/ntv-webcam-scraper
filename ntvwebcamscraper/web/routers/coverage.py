@@ -17,19 +17,25 @@ prefixes of the stored local wall-clock timestamp, so a bucket always matches
 what its label says, even across DST changes.
 """
 
+import asyncio
+import time
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
-from typing import Annotated, Literal
+from functools import lru_cache
+from math import ceil
+from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import String, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ntvwebcamscraper.config import config
 from ntvwebcamscraper.models import Image
-from ntvwebcamscraper.web.auth import ErrorResponse
 from ntvwebcamscraper.web.dependencies import DatabaseSession
+from ntvwebcamscraper.web.schemas import CameraFilter, ErrorResponse
 from ntvwebcamscraper.web.timestamps import from_storage, now, to_utc
 
 router = APIRouter(prefix="/api/coverage", tags=["coverage"])
@@ -47,17 +53,25 @@ class Resolution(StrEnum):
     MINUTE = "minute"
 
 
-# Stored timestamps look like "2026-11-28 14:26:25.490677"; each resolution is
-# a prefix of that.
-_KEY_FORMAT = {
-    Resolution.YEAR: "%Y",
-    Resolution.MONTH: "%Y-%m",
-    Resolution.DAY: "%Y-%m-%d",
-    Resolution.HOUR: "%Y-%m-%d %H",
-    Resolution.MINUTE: "%Y-%m-%d %H:%M",
+class _BucketSpec(NamedTuple):
+    key_format: str
+    prefix_length: int
+    route: str | None
+    params: tuple[str, ...] = ()
+
+
+# Each grouping key is a prefix of a stored timestamp such as "2026-11-28 14:26:25.490677".
+_SPECS = {
+    Resolution.YEAR: _BucketSpec("%Y", 4, "get_year_coverage", ("year",)),
+    Resolution.MONTH: _BucketSpec("%Y-%m", 7, "get_month_coverage", ("year", "month")),
+    Resolution.DAY: _BucketSpec(
+        "%Y-%m-%d", 10, "get_day_coverage", ("year", "month", "day")
+    ),
+    Resolution.HOUR: _BucketSpec(
+        "%Y-%m-%d %H", 13, "get_hour_coverage", ("year", "month", "day", "hour")
+    ),
+    Resolution.MINUTE: _BucketSpec("%Y-%m-%d %H:%M", 16, None),
 }
-_KEY_LENGTH = {Resolution.YEAR: 4, Resolution.MONTH: 7, Resolution.DAY: 10}
-_KEY_LENGTH |= {Resolution.HOUR: 13, Resolution.MINUTE: 16}
 
 
 class Bucket(BaseModel):
@@ -95,10 +109,19 @@ class OverviewResponse(BaseModel):
     years: list[Bucket]
 
 
-type CameraFilter = Annotated[
-    list[str] | None,
-    Query(description="Only count these cameras. Repeat to pass several."),
-]
+@dataclass
+class _OverviewEntry:
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    value: OverviewResponse | None = None
+    expires_at: float = 0
+
+
+@lru_cache(maxsize=64)
+def overview_entry(camera: tuple[str, ...]) -> _OverviewEntry:
+    """Share one refresh lock and cached overview per camera filter."""
+    return _OverviewEntry()
+
+
 type Year = Annotated[int, Path(ge=1, le=9998)]
 type Month = Annotated[int, Path(ge=1, le=12)]
 type Day = Annotated[int, Path(ge=1, le=31)]
@@ -124,38 +147,21 @@ def _advance(timestamp: datetime, resolution: Resolution) -> datetime:
 
 def _href(
     request: Request,
-    resolution: Resolution,
+    spec: _BucketSpec,
     start: datetime,
     camera: list[str] | None,
 ) -> str | None:
-    match resolution:
-        case Resolution.YEAR:
-            path = request.app.url_path_for("get_year_coverage", year=start.year)
-        case Resolution.MONTH:
-            path = request.app.url_path_for(
-                "get_month_coverage", year=start.year, month=start.month
-            )
-        case Resolution.DAY:
-            path = request.app.url_path_for(
-                "get_day_coverage", year=start.year, month=start.month, day=start.day
-            )
-        case Resolution.HOUR:
-            path = request.app.url_path_for(
-                "get_hour_coverage",
-                year=start.year,
-                month=start.month,
-                day=start.day,
-                hour=start.hour,
-            )
-        case Resolution.MINUTE:
-            return None
+    if spec.route is None:
+        return None
+    params = {name: getattr(start, name) for name in spec.params}
+    path = request.app.url_path_for(spec.route, **params)
     if camera:
         path += "?" + urlencode({"camera": camera}, doseq=True)
     return path
 
 
 async def _buckets(
-    db: DatabaseSession,
+    db: AsyncSession,
     request: Request,
     start: datetime,
     end: datetime,
@@ -166,7 +172,8 @@ async def _buckets(
 
     `start` and `end` are naive local times aligned to `resolution`.
     """
-    key = func.substr(Image.captured_at, 1, _KEY_LENGTH[resolution], type_=String)
+    spec = _SPECS[resolution]
+    key = func.substr(Image.captured_at, 1, spec.prefix_length, type_=String)
     q = (
         select(key.label("key"), Image.camera, func.count())
         .where(Image.captured_at >= start, Image.captured_at < end)
@@ -193,8 +200,8 @@ async def _buckets(
                 start=from_storage(bucket_start),
                 end=from_storage(bucket_end),
                 expected_count=round(max(elapsed.total_seconds(), 0) / interval, 2),
-                counts=counts.get(bucket_start.strftime(_KEY_FORMAT[resolution]), {}),
-                href=_href(request, resolution, bucket_start, camera),
+                counts=counts.get(bucket_start.strftime(spec.key_format), {}),
+                href=_href(request, spec, bucket_start, camera),
             )
         )
         bucket_start = bucket_end
@@ -207,7 +214,7 @@ def _set_cache_headers(response: Response, end: datetime) -> None:
 
 
 async def _period(
-    db: DatabaseSession,
+    db: AsyncSession,
     request: Request,
     response: Response,
     start: datetime,
@@ -241,6 +248,19 @@ async def get_coverage_overview(
     camera: CameraFilter = None,
 ) -> OverviewResponse:
     """Per-camera totals and capture range, plus image counts per year."""
+    entry = overview_entry(tuple(camera or ()))
+    async with entry.lock:
+        if entry.value is None or time.monotonic() >= entry.expires_at:
+            entry.value = await _load_overview(db, request, camera)
+            entry.expires_at = time.monotonic() + CURRENT_MAX_AGE
+        max_age = max(0, ceil(entry.expires_at - time.monotonic()))
+        response.headers["cache-control"] = f"public, max-age={max_age}"
+        return entry.value
+
+
+async def _load_overview(
+    db: AsyncSession, request: Request, camera: list[str] | None
+) -> OverviewResponse:
     q = (
         select(
             Image.camera,
@@ -276,7 +296,6 @@ async def get_coverage_overview(
             camera,
         )
 
-    response.headers["cache-control"] = f"public, max-age={CURRENT_MAX_AGE}"
     return OverviewResponse(
         interval_seconds=config.interval.total_seconds(),
         cameras=cameras,
