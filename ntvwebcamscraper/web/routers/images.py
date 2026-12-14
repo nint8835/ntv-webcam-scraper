@@ -1,5 +1,4 @@
 import base64
-import binascii
 import hashlib
 from datetime import UTC, datetime
 from email.utils import format_datetime, parsedate_to_datetime
@@ -17,7 +16,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, PlainValidator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
@@ -76,23 +75,22 @@ def _encode_cursor(image: Image) -> str:
 
 def _decode_cursor(cursor: str) -> tuple[datetime, int]:
     try:
-        timestamp, raw_id = (
-            base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        )
+        raw = base64.b64decode(cursor, altchars=b"-_", validate=True)
+        timestamp, raw_id = raw.decode().split("|")
         image_id = int(raw_id)
         if not 0 <= image_id <= SQLITE_INT_MAX:
             raise ValueError("Image ID out of range")
         return datetime.fromisoformat(timestamp), image_id
-    except (binascii.Error, UnicodeDecodeError, ValueError) as e:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid cursor"
-        ) from e
+    except ValueError as e:
+        raise ValueError("Invalid cursor") from e
 
 
-@router.get(
-    "",
-    responses={422: {"model": ErrorResponse, "description": "Invalid cursor"}},
-)
+type Cursor = Annotated[
+    tuple[datetime, int], PlainValidator(_decode_cursor, json_schema_input_type=str)
+]
+
+
+@router.get("")
 async def list_images(
     request: Request,
     db: DatabaseSession,
@@ -100,7 +98,7 @@ async def list_images(
     end: datetime,
     camera: CameraFilter = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-    cursor: str | None = None,
+    cursor: Annotated[Cursor | None, Query()] = None,
 ) -> ImageList:
     """List images captured in [start, end), oldest first.
 
@@ -114,7 +112,7 @@ async def list_images(
     if camera:
         q = q.where(Image.camera.in_(camera))
     if cursor is not None:
-        after_ts, after_id = _decode_cursor(cursor)
+        after_ts, after_id = cursor
         q = q.where(
             or_(
                 Image.captured_at > after_ts,

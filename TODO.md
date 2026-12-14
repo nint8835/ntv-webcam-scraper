@@ -2,7 +2,6 @@
 
 ## Correctness and reliability
 
-- [ ] Align the [image listing endpoint](ntvwebcamscraper/web/routers/images.py) with its OpenAPI 422 schema. Use FastAPI's standard validation error format for invalid cursors or document both response shapes.
 - [ ] Require positive capture intervals and JWKS cache lifetimes in [configuration](ntvwebcamscraper/config.py). Reject invalid values at startup.
 - [ ] Bound [FFmpeg execution](ntvwebcamscraper/webcams.py) and terminate stalled subprocesses so a stalled camera cannot block later captures or [application shutdown](ntvwebcamscraper/web/__init__.py).
 
