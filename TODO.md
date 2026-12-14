@@ -2,7 +2,6 @@
 
 ## Correctness and reliability
 
-- [ ] Release [database sessions](ntvwebcamscraper/web/dependencies.py) before sending response bodies using `Depends(get_db, scope="function")`.
 - [ ] Add a per-issuer retry cooldown after failed [JWKS refreshes](ntvwebcamscraper/web/auth.py). Concurrent requests should share one failed attempt and receive 503 when no usable keys are available.
 - [ ] Validate discovery documents and key sets in [the OIDC verifier](ntvwebcamscraper/web/auth.py). Return 503 for malformed provider responses and 401 for invalid credentials.
 - [ ] Validate [image IDs and decoded cursor IDs](ntvwebcamscraper/web/routers/images.py) against SQLite's signed 64-bit integer range before querying. Return 422 for out-of-range values.
