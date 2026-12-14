@@ -1,6 +1,7 @@
 from datetime import timedelta
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,8 @@ class Config(BaseSettings):
     interval: timedelta = timedelta(minutes=5)
     db_filename: str = "images.db"
     init_on_startup: bool = True
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
 
     target_cameras: list[str] | None = None
     excluded_cameras: list[str] = []

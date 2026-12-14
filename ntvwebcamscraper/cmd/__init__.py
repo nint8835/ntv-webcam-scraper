@@ -1,3 +1,5 @@
+from typing import Annotated
+
 import typer
 import uvicorn
 
@@ -35,9 +37,12 @@ async def scrape() -> None:
 
 
 @app.command()
-def run():
+def run(
+    host: str = config.host,
+    port: Annotated[int, typer.Option(min=1, max=65535)] = config.port,
+) -> None:
     """Serve the web app and scrape webcam images at the configured interval."""
-    uvicorn.run(web_app, host="127.0.0.1", port=8000, workers=1, lifespan="on")
+    uvicorn.run(web_app, host=host, port=port, workers=1, lifespan="on")
 
 
 @app.command()
