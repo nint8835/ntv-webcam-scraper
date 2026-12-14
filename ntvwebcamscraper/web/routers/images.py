@@ -10,6 +10,7 @@ from fastapi import (
     Depends,
     Header,
     HTTPException,
+    Path,
     Query,
     Request,
     Response,
@@ -25,6 +26,8 @@ from ntvwebcamscraper.models import Image
 from ntvwebcamscraper.web.auth import AUTH_RESPONSES, ErrorResponse, require_auth
 from ntvwebcamscraper.web.dependencies import DatabaseSession
 from ntvwebcamscraper.web.timestamps import from_storage, to_storage
+
+SQLITE_INT_MAX = (1 << 63) - 1
 
 router = APIRouter(
     prefix="/api/images",
@@ -73,10 +76,13 @@ def _encode_cursor(image: Image) -> str:
 
 def _decode_cursor(cursor: str) -> tuple[datetime, int]:
     try:
-        timestamp, image_id = (
+        timestamp, raw_id = (
             base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
         )
-        return datetime.fromisoformat(timestamp), int(image_id)
+        image_id = int(raw_id)
+        if not 0 <= image_id <= SQLITE_INT_MAX:
+            raise ValueError("Image ID out of range")
+        return datetime.fromisoformat(timestamp), image_id
     except (binascii.Error, UnicodeDecodeError, ValueError) as e:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid cursor"
@@ -216,7 +222,7 @@ def _is_not_modified(
     },
 )
 async def get_image(
-    image_id: int,
+    image_id: Annotated[int, Path(ge=0, le=SQLITE_INT_MAX)],
     db: DatabaseSession,
     if_none_match: Annotated[str | None, Header()] = None,
     if_modified_since: Annotated[str | None, Header()] = None,
