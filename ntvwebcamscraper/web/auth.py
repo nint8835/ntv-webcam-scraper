@@ -6,7 +6,7 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from pydantic import AnyHttpUrl, BaseModel
 
 from ntvwebcamscraper.config import config
 
@@ -58,6 +58,39 @@ class Principal(BaseModel):
     claims: dict[str, Any]
 
 
+class _Discovery(BaseModel):
+    issuer: str
+    jwks_uri: AnyHttpUrl
+
+
+class _KeySet(BaseModel):
+    keys: list[dict[str, Any]]
+
+    def signing_keys(self) -> dict[str, dict[str, Any]]:
+        result = {}
+        for jwk in self.keys:
+            kid = jwk.get("kid")
+            if jwk.get("use", "sig") != "sig" or kid is None:
+                continue
+            if not isinstance(kid, str) or not kid or kid in result:
+                raise ValueError("Invalid or duplicate signing key ID")
+            if "alg" in jwk and not isinstance(jwk["alg"], str):
+                raise ValueError("Invalid signing key algorithm")
+            algorithm = jwk.get("alg")
+            if algorithm is not None and algorithm not in ALLOWED_ALGORITHMS:
+                continue
+            if jwk.get("kty") not in ("RSA", "EC", "OKP"):
+                raise ValueError("Invalid signing key type")
+            # Validate key material before replacing the issuer's cached keys.
+            if algorithm is None and jwk.get("kty") == "OKP":
+                algorithm = "EdDSA"
+            jwt.PyJWK(jwk, algorithm=algorithm)
+            result[kid] = jwk
+        if not result:
+            raise ValueError("No usable signing keys")
+        return result
+
+
 class _IssuerKeys:
     def __init__(self) -> None:
         self.keys: dict[str, dict[str, Any]] = {}
@@ -91,16 +124,12 @@ class OIDCVerifier:
 
     async def _fetch_keys(self, issuer: str) -> dict[str, dict[str, Any]]:
         discovery_url = f"{issuer.rstrip('/')}/.well-known/openid-configuration"
-        discovery = (await self.client.get(discovery_url)).raise_for_status().json()
-        if discovery.get("issuer") != issuer:
+        response = (await self.client.get(discovery_url)).raise_for_status()
+        discovery = _Discovery.model_validate_json(response.content)
+        if discovery.issuer != issuer:
             raise ValueError(f"Discovery document issuer mismatch for {issuer}")
-        jwks = (await self.client.get(discovery["jwks_uri"])).raise_for_status().json()
-
-        return {
-            jwk["kid"]: jwk
-            for jwk in jwks.get("keys", [])
-            if isinstance(jwk.get("kid"), str) and jwk.get("use", "sig") == "sig"
-        }
+        response = (await self.client.get(str(discovery.jwks_uri))).raise_for_status()
+        return _KeySet.model_validate_json(response.content).signing_keys()
 
     async def _get_key(self, issuer: str, kid: str) -> dict[str, Any] | None:
         cache = self._keys[issuer]
@@ -119,7 +148,12 @@ class OIDCVerifier:
                     raise _keys_unavailable()
                 try:
                     cache.keys = await self._fetch_keys(issuer)
-                except (httpx.HTTPError, ValueError, KeyError) as e:
+                except (
+                    httpx.HTTPError,
+                    httpx.InvalidURL,
+                    ValueError,
+                    jwt.PyJWTError,
+                ) as e:
                     cache.retry_at = time.monotonic() + REFRESH_FAILURE_COOLDOWN
                     raise _keys_unavailable() from e
                 cache.fetched_at = time.monotonic()
@@ -129,7 +163,7 @@ class OIDCVerifier:
         try:
             unverified = jwt.decode(token, options={"verify_signature": False})
             header = jwt.get_unverified_header(token)
-        except jwt.InvalidTokenError as e:
+        except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError) as e:
             raise _unauthorized("Malformed token") from e
 
         issuer = unverified.get("iss")
@@ -138,11 +172,11 @@ class OIDCVerifier:
             raise _unauthorized("Untrusted issuer")
 
         kid = header.get("kid")
-        if not isinstance(kid, str):
+        if not isinstance(kid, str) or not kid:
             raise _unauthorized("Token is missing a key ID")
 
         algorithm = header.get("alg")
-        if algorithm not in ALLOWED_ALGORITHMS:
+        if not isinstance(algorithm, str) or algorithm not in ALLOWED_ALGORITHMS:
             raise _unauthorized("Unsupported signing algorithm")
 
         jwk = await self._get_key(issuer, kid)
@@ -152,7 +186,7 @@ class OIDCVerifier:
             raise _unauthorized("Signing algorithm does not match key")
         try:
             key = jwt.PyJWK(jwk, algorithm=algorithm)
-        except jwt.PyJWKError as e:
+        except (jwt.PyJWKError, jwt.InvalidKeyError) as e:
             raise _unauthorized("Signing key is incompatible with algorithm") from e
 
         try:
@@ -165,7 +199,7 @@ class OIDCVerifier:
                 options={"require": ["iss", "sub", "aud", "exp", "iat"]},
                 leeway=30,
             )
-        except jwt.InvalidTokenError as e:
+        except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError) as e:
             raise _unauthorized("Invalid token") from e
 
         subject = claims["sub"]
