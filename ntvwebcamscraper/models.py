@@ -1,6 +1,7 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from typing import ClassVar
 
 from sqlalchemy import DateTime, Index, Integer, Select, UniqueConstraint, select
 from sqlalchemy.dialects.sqlite import insert
@@ -74,3 +75,16 @@ class Image(Base):
         async with async_session() as db:
             rows = (await db.execute(q)).all()
         return [(ts, (config.output_path / path).absolute()) for ts, path in rows]
+
+
+class DailyCoverage(Base):
+    """Local calendar days maintained by SQLite triggers on images."""
+
+    __tablename__ = "daily_coverage"
+    __table_args__: ClassVar = {"sqlite_with_rowid": False}
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    camera: Mapped[str] = mapped_column(primary_key=True)
+    image_count: Mapped[int]
+    first_captured_at: Mapped[datetime]
+    last_captured_at: Mapped[datetime]

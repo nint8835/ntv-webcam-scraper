@@ -33,7 +33,7 @@ from sqlalchemy import String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ntvwebcamscraper.config import config
-from ntvwebcamscraper.models import Image
+from ntvwebcamscraper.models import DailyCoverage, Image
 from ntvwebcamscraper.web.dependencies import DatabaseSession
 from ntvwebcamscraper.web.schemas import CameraFilter, ErrorResponse
 from ntvwebcamscraper.web.timestamps import from_storage, now, to_utc
@@ -175,14 +175,21 @@ async def _buckets(
     `start` and `end` are naive local times aligned to `resolution`.
     """
     spec = _SPECS[resolution]
-    key = func.substr(Image.captured_at, 1, spec.prefix_length, type_=String)
-    q = (
-        select(key.label("key"), Image.camera, func.count())
-        .where(Image.captured_at >= start, Image.captured_at < end)
-        .group_by(key, Image.camera)
-    )
+    if resolution in (Resolution.MONTH, Resolution.DAY):
+        key = func.substr(DailyCoverage.day, 1, spec.prefix_length, type_=String)
+        name = DailyCoverage.camera
+        q = select(key, name, func.sum(DailyCoverage.image_count)).where(
+            DailyCoverage.day >= start.date(), DailyCoverage.day < end.date()
+        )
+    else:
+        key = func.substr(Image.captured_at, 1, spec.prefix_length, type_=String)
+        name = Image.camera
+        q = select(key, name, func.count()).where(
+            Image.captured_at >= start, Image.captured_at < end
+        )
+    q = q.group_by(key, name)
     if camera:
-        q = q.where(Image.camera.in_(camera))
+        q = q.where(name.in_(camera))
     counts: dict[str, dict[str, int]] = {}
     for bucket_key, camera_name, count in await db.execute(q):
         counts.setdefault(bucket_key, {})[camera_name] = count
@@ -278,21 +285,21 @@ async def _load_overview(
 ) -> OverviewResponse:
     # Derive both summaries from one snapshot, even if a capture commits mid-request.
     year = func.substr(
-        Image.captured_at, 1, _SPECS[Resolution.YEAR].prefix_length, type_=String
+        DailyCoverage.day, 1, _SPECS[Resolution.YEAR].prefix_length, type_=String
     )
     q = (
         select(
-            Image.camera,
+            DailyCoverage.camera,
             year,
-            func.count(),
-            func.min(Image.captured_at),
-            func.max(Image.captured_at),
+            func.sum(DailyCoverage.image_count),
+            func.min(DailyCoverage.first_captured_at),
+            func.max(DailyCoverage.last_captured_at),
         )
-        .group_by(Image.camera, year)
-        .order_by(Image.camera, year)
+        .group_by(DailyCoverage.camera, year)
+        .order_by(DailyCoverage.camera, year)
     )
     if camera:
-        q = q.where(Image.camera.in_(camera))
+        q = q.where(DailyCoverage.camera.in_(camera))
     counts: dict[str, dict[str, int]] = {}
     cameras: list[CameraSummary] = []
     for name, year_key, count, first, last in await db.execute(q):
