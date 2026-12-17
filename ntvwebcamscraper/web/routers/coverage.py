@@ -28,7 +28,7 @@ from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Path, Request, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +37,10 @@ from ntvwebcamscraper.models import DailyCoverage, Image
 from ntvwebcamscraper.web.dependencies import DatabaseSession
 from ntvwebcamscraper.web.schemas import CameraFilter, ErrorResponse
 from ntvwebcamscraper.web.timestamps import from_storage, now, to_utc
+from ntvwebcamscraper.webcams import CAMERA_SLUGS
+
+CAMERA_NAMES = {slug: title for title, slug in CAMERA_SLUGS.items()}
+CAMERA_NAMES["quidividivillage"] = "St. John's - Quidi Vidi Village"
 
 router = APIRouter(prefix="/api/coverage", tags=["coverage"])
 
@@ -84,6 +88,10 @@ class Bucket(BaseModel):
     expected_count: float
     # Images per camera; cameras with no images in the bucket are omitted.
     counts: dict[str, int]
+    completeness: dict[str, float] = Field(
+        description="Monthly and hourly percentages by camera. Zero means a gap; "
+        "cameras outside their recorded range are omitted. Empty at other resolutions."
+    )
     # Coverage for this bucket at the next level down, if there is one.
     href: str | None
 
@@ -99,6 +107,7 @@ class CoverageResponse(BaseModel):
 
 
 class CameraSummary(BaseModel):
+    display_name: str
     camera: str
     image_count: int
     first_captured_at: datetime
@@ -194,7 +203,44 @@ async def _buckets(
     for bucket_key, camera_name, count in await db.execute(q):
         counts.setdefault(bucket_key, {})[camera_name] = count
 
-    return _build_buckets(request, start, end, resolution, camera, counts)
+    buckets = _build_buckets(request, start, end, resolution, camera, counts)
+    if resolution in (Resolution.MONTH, Resolution.HOUR):
+        # A period with no rows may still be inside a camera's archive.
+        ranges = select(
+            DailyCoverage.camera,
+            func.min(DailyCoverage.first_captured_at),
+            func.max(DailyCoverage.last_captured_at),
+        ).group_by(DailyCoverage.camera)
+        if camera:
+            ranges = ranges.where(DailyCoverage.camera.in_(camera))
+        for slug, first, last in await db.execute(ranges):
+            _add_completeness(buckets, slug, first, last, config.interval)
+    return buckets
+
+
+def _add_completeness(
+    buckets: list[Bucket],
+    camera: str,
+    first: datetime,
+    last: datetime,
+    interval: timedelta,
+) -> None:
+    """Clip half-open calendar buckets to the inclusive capture range."""
+    first, last = to_utc(first), to_utc(last)
+    for bucket in buckets:
+        start, end = to_utc(bucket.start), to_utc(bucket.end)
+        if end <= first or start > last or end <= start:
+            continue
+        # Anchor partial buckets to their observed endpoint. For a final bucket
+        # count backwards from the last capture, including one exactly at start.
+        if first >= start and last < end:
+            expected = 1 + round((last - first) / interval)
+        elif last < end:
+            expected = 1 + (last - start) // interval
+        else:
+            expected = ceil((end - max(first, start)) / interval)
+        count = bucket.counts.get(camera, 0)
+        bucket.completeness[camera] = min(100, 100 * count / expected)
 
 
 def _build_buckets(
@@ -220,6 +266,7 @@ def _build_buckets(
             Bucket(
                 start=from_storage(bucket_start),
                 end=from_storage(bucket_end),
+                completeness={},
                 expected_count=round(max(elapsed.total_seconds(), 0) / interval, 2),
                 counts=counts.get(bucket_start.strftime(spec.key_format), {}),
                 href=_href(request, spec, bucket_start, camera),
@@ -311,6 +358,7 @@ async def _load_overview(
             cameras.append(
                 CameraSummary(
                     camera=name,
+                    display_name=CAMERA_NAMES.get(name, name),
                     image_count=count,
                     first_captured_at=from_storage(first),
                     last_captured_at=from_storage(last),

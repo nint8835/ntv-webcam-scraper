@@ -27,6 +27,14 @@ export type Bucket = {
     [key: string]: number;
   };
   /**
+   * Completeness
+   *
+   * Monthly and hourly percentages by camera. Zero means a gap; cameras outside their recorded range are omitted. Empty at other resolutions.
+   */
+  completeness: {
+    [key: string]: number;
+  };
+  /**
    * Href
    */
   href: string | null;
@@ -36,6 +44,10 @@ export type Bucket = {
  * CameraSummary
  */
 export type CameraSummary = {
+  /**
+   * Display Name
+   */
+  display_name: string;
   /**
    * Camera
    */

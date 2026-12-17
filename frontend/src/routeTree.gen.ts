@@ -10,33 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CamerasCameraYearMonthRouteImport } from './routes/cameras.$camera.$year.$month'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CamerasCameraYearMonthRoute = CamerasCameraYearMonthRouteImport.update({
+  id: '/cameras/$camera/$year/$month',
+  path: '/cameras/$camera/$year/$month',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cameras/$camera/$year/$month': typeof CamerasCameraYearMonthRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cameras/$camera/$year/$month': typeof CamerasCameraYearMonthRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/cameras/$camera/$year/$month': typeof CamerasCameraYearMonthRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/cameras/$camera/$year/$month'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/cameras/$camera/$year/$month'
+  id: '__root__' | '/' | '/cameras/$camera/$year/$month'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CamerasCameraYearMonthRoute: typeof CamerasCameraYearMonthRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +58,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cameras/$camera/$year/$month': {
+      id: '/cameras/$camera/$year/$month'
+      path: '/cameras/$camera/$year/$month'
+      fullPath: '/cameras/$camera/$year/$month'
+      preLoaderRoute: typeof CamerasCameraYearMonthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CamerasCameraYearMonthRoute: CamerasCameraYearMonthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
