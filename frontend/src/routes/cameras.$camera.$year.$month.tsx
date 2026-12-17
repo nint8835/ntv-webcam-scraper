@@ -1,19 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { CameraPage } from '../CameraPage';
 
+function isInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
 export const Route = createFileRoute('/cameras/$camera/$year/$month')({
-  validateSearch: (input): { day?: number; hour?: number } => {
-    const { day, hour } = input;
-    return typeof day === 'number' &&
-      typeof hour === 'number' &&
-      Number.isInteger(day) &&
-      Number.isInteger(hour) &&
-      hour >= 0 &&
-      hour < 24 &&
-      day >= 1 &&
-      day <= 31
-      ? { day, hour }
-      : {};
+  validateSearch: ({ day, hour }): { day?: number; hour?: number } => {
+    if (!isInRange(day, 1, 31) || !isInRange(hour, 0, 23)) return {};
+    return { day, hour };
   },
   component: CameraPage,
 });

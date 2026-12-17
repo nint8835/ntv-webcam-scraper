@@ -1,23 +1,39 @@
-export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const pad = (n: number) => String(n).padStart(2, '0');
-export const number = (n: number) => n.toLocaleString('en-CA');
-export function dateLabel(date: string) {
-  return new Date(date).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'America/St_Johns',
-  });
+import type { Bucket } from './api';
+
+export type ArchiveMonth = { year: number; month: number };
+export const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const pad = (value: number) => String(value).padStart(2, '0');
+export const formatCount = (count: number) => count.toLocaleString('en-CA');
+
+const captureDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'America/St_Johns',
+});
+
+export function formatDate(timestamp: string) {
+  return captureDate.format(new Date(timestamp));
 }
-export function percent(value: number | undefined) {
-  if (value === undefined) return 'Outside recorded range';
+
+export function formatPercent(value: number) {
+  // Rounding must never turn partial coverage into a gap or a full period.
   if (value > 0 && value < 0.1) return '<0.1%';
   if (value > 99.9 && value < 100) return '>99.9%';
   return Number(value.toFixed(1)) + '%';
 }
-export function shade(value: number | undefined) {
-  if (value === undefined)
-    return 'bg-[repeating-linear-gradient(135deg,var(--color-slate-800)_0_3px,var(--color-slate-700)_3px_4px)]';
+
+export function coverageLabel(period: string, bucket: Bucket, camera: string) {
+  const value = bucket.completeness[camera];
+  if (value === undefined) return `${period} · Outside recorded range`;
+
+  const count = formatCount(bucket.counts[camera] ?? 0);
+  return `${period} · ${formatPercent(value)} · ${count} captures`;
+}
+
+export function coverageColor(value: number | undefined) {
+  if (value === undefined) return 'outside-range';
   if (value === 0) return 'bg-orange-400';
   if (value <= 25) return 'bg-sky-900';
   if (value <= 50) return 'bg-sky-700';

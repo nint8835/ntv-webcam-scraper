@@ -1,1 +1,59 @@
 @import 'tailwindcss';
+
+@layer components {
+  .archive-link {
+    @apply text-sm font-semibold text-sky-300 underline-offset-4 hover:underline;
+  }
+
+  .archive-intro {
+    @apply relative isolate flex min-h-54 items-center overflow-hidden rounded-2xl border border-slate-700/70;
+    @apply bg-linear-to-br from-slate-900 via-slate-900 to-sky-900 px-5 pt-6 pb-28 sm:px-[4%] sm:py-9;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-slate-800 bg-slate-900;
+  }
+
+  .monthly-grid,
+  .hour-grid,
+  .minute-grid {
+    @apply grid items-center text-center font-medium tabular-nums;
+  }
+
+  .monthly-grid {
+    @apply mt-5 grid-cols-[30px_repeat(12,minmax(0,1fr))] gap-0.75 text-[10px] text-slate-400;
+    @apply sm:grid-cols-[36px_repeat(12,minmax(0,1fr))] sm:gap-1 sm:text-xs lg:gap-1.5;
+  }
+
+  .hour-viewport {
+    @apply max-h-[45svh] overflow-auto min-[1060px]:max-h-[78vh] sm:max-h-[55vh];
+  }
+
+  .hour-grid {
+    @apply min-w-172 grid-cols-[40px_repeat(24,1fr)] gap-1 pr-3 pb-3 text-xs text-slate-300;
+  }
+
+  .hour-label {
+    @apply sticky bg-slate-900 ring-4 ring-slate-900;
+  }
+
+  .minute-grid {
+    @apply my-3 grid-cols-[26px_repeat(10,1fr)] gap-0.75 text-xs;
+  }
+
+  .coverage-cell {
+    @apply block h-6 rounded-sm;
+  }
+
+  .monthly-grid .coverage-cell {
+    @apply h-6.5;
+  }
+
+  a.coverage-cell {
+    @apply outline-offset-1 hover:outline-2 focus-visible:outline-2;
+  }
+
+  .outside-range {
+    background: repeating-linear-gradient(135deg, var(--color-slate-800) 0 3px, var(--color-slate-700) 3px 4px);
+  }
+}
