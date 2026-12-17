@@ -1,4 +1,4 @@
-import type { Bucket } from './api';
+import type { Bucket, CameraSummary } from './api';
 
 export type ArchiveMonth = { year: number; month: number };
 export const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -40,4 +40,16 @@ export function coverageColor(value: number | undefined) {
   if (value <= 75) return 'bg-sky-600';
   if (value < 100) return 'bg-sky-400';
   return 'bg-sky-300';
+}
+
+const sevenDays = 7 * 24 * 60 * 60 * 1000;
+
+export function groupCameras(cameras: CameraSummary[], now: number) {
+  const active: CameraSummary[] = [];
+  const historical: CameraSummary[] = [];
+  for (const camera of cameras.toSorted((a, b) => a.display_name.localeCompare(b.display_name))) {
+    const recent = Date.parse(camera.last_captured_at) >= now - sevenDays;
+    (recent ? active : historical).push(camera);
+  }
+  return { active, historical };
 }

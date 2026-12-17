@@ -56,4 +56,28 @@
   .outside-range {
     background: repeating-linear-gradient(135deg, var(--color-slate-800) 0 3px, var(--color-slate-700) 3px 4px);
   }
+
+  .lookup {
+    @apply my-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto];
+  }
+  .lookup label {
+    @apply grid min-w-0 gap-1.5 text-sm font-medium text-slate-300;
+  }
+  .lookup label:first-child,
+  .lookup button {
+    @apply col-span-full lg:col-span-1;
+  }
+  .lookup label:first-child {
+    @apply sm:col-span-1;
+  }
+  .lookup label:only-child {
+    @apply col-span-full;
+  }
+  .lookup select,
+  .lookup input {
+    @apply h-11 w-full min-w-0 rounded-lg border border-slate-600 bg-slate-900 px-2 text-base font-normal text-slate-100 enabled:hover:border-sky-300 disabled:opacity-60;
+  }
+  .lookup :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sky-300;
+  }
 }

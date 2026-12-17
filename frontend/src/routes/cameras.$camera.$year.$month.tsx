@@ -7,7 +7,8 @@ function isInRange(value: unknown, min: number, max: number): value is number {
 
 export const Route = createFileRoute('/cameras/$camera/$year/$month')({
   validateSearch: ({ day, hour }): { day?: number; hour?: number } => {
-    if (!isInRange(day, 1, 31) || !isInRange(hour, 0, 23)) return {};
+    if (!isInRange(day, 1, 31)) return {};
+    if (!isInRange(hour, 0, 23)) return { day };
     return { day, hour };
   },
   component: CameraPage,

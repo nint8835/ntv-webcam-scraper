@@ -168,6 +168,20 @@ export type LatestImages = {
 };
 
 /**
+ * NearbyHours
+ */
+export type NearbyHours = {
+  /**
+   * Earlier
+   */
+  earlier: string | null;
+  /**
+   * Later
+   */
+  later: string | null;
+};
+
+/**
  * OverviewResponse
  */
 export type OverviewResponse = {
@@ -615,3 +629,56 @@ export type GetHourCoverageApiCoverageYearMonthDayHourGetResponses = {
 
 export type GetHourCoverageApiCoverageYearMonthDayHourGetResponse =
   GetHourCoverageApiCoverageYearMonthDayHourGetResponses[keyof GetHourCoverageApiCoverageYearMonthDayHourGetResponses];
+
+export type GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData = {
+  body?: never;
+  path: {
+    /**
+     * Year
+     */
+    year: number;
+    /**
+     * Month
+     */
+    month: number;
+    /**
+     * Day
+     */
+    day: number;
+    /**
+     * Hour
+     */
+    hour: number;
+  };
+  query: {
+    /**
+     * Camera
+     */
+    camera: string;
+  };
+  url: '/api/coverage/{year}/{month}/{day}/{hour}/nearby';
+};
+
+export type GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors = {
+  /**
+   * No such date
+   */
+  404: ErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetError =
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors[keyof GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors];
+
+export type GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: NearbyHours;
+};
+
+export type GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponse =
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses[keyof GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses];

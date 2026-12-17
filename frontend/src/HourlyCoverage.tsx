@@ -1,14 +1,14 @@
-import { useEffect, useRef, type Ref } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { useGetMonthCoverageQuery, type Bucket } from './api';
+import { useGetMonthCoverageQuery, type CameraSummary, type Bucket } from './api';
 import { Failure } from './archive';
-import { coverageColor, coverageLabel, pad, type ArchiveMonth } from './coverage';
+import { coverageColor, coverageLabel, monthNames, pad, type ArchiveMonth } from './coverage';
 import { MinuteCoverage } from './MinuteCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
 
-export function HourlyCoverage({ period }: { period: ArchiveMonth }) {
+export function HourlyCoverage({ period, summary }: { period: ArchiveMonth; summary: CameraSummary }) {
   const { camera } = route.useParams();
   const { day, hour } = route.useSearch();
   const query = useGetMonthCoverageQuery({
@@ -23,16 +23,26 @@ export function HourlyCoverage({ period }: { period: ArchiveMonth }) {
   const { buckets } = query.data;
   const time = day !== undefined && hour !== undefined ? { ...period, day, hour } : undefined;
   const selected = time && buckets[(time.day - 1) * 24 + time.hour];
+  const recorded = (bucket: Bucket) => bucket.completeness[camera] !== undefined;
+  const first = buckets.find(recorded);
+  const row = day ? buckets.slice((day - 1) * 24, day * 24) : [];
+  const target = selected ?? row.find((bucket) => bucket.counts[camera]) ?? row.find(recorded) ?? row[0] ?? first;
+  const outsideDay = day !== undefined && !row.some(recorded);
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 min-[1060px]:grid-cols-[minmax(0,1fr)_344px]">
-      <HourGrid buckets={buckets} selected={selected} />
-      {time && selected?.completeness[camera] !== undefined ? (
-        <MinuteCoverage camera={camera} time={time} bucket={selected} />
+      <HourGrid buckets={buckets} target={target} entry={target && recorded(target) ? target : first} day={day} />
+      {time && selected ? (
+        <MinuteCoverage key={selected.start} summary={summary} time={time} bucket={selected} />
       ) : (
-        <aside className="panel p-5 text-sm text-slate-300">
-          {time
-            ? 'This hour is outside the recorded range.'
+        <aside className={`panel p-5 text-sm text-slate-300 ${outsideDay ? 'max-[1060px]:order-first' : ''}`}>
+          {day && (
+            <h3 className="mb-2 font-semibold text-slate-100">
+              {pad(day)} {monthNames[period.month - 1]} {period.year}
+            </h3>
+          )}
+          {outsideDay
+            ? 'This day is outside the recorded range. Choose an hour to find nearby captures.'
             : 'Select a coloured cell to inspect that hour’s captures.'}
         </aside>
       )}
@@ -42,20 +52,55 @@ export function HourlyCoverage({ period }: { period: ArchiveMonth }) {
 
 type HourGridProps = {
   buckets: Bucket[];
-  selected?: Bucket;
+  target?: Bucket;
+  entry?: Bucket;
+  day?: number;
 };
 
-function HourGrid({ buckets, selected }: HourGridProps) {
+const steps = new Map([
+  ['ArrowRight', 1],
+  ['ArrowLeft', -1],
+  ['ArrowUp', -24],
+  ['ArrowDown', 24],
+]);
+
+function moveHour(event: KeyboardEvent<HTMLDivElement>) {
+  const step = steps.get(event.key);
+  if (!step || event.altKey || event.metaKey || event.ctrlKey || !(event.target instanceof HTMLAnchorElement)) return;
+  const cells = event.currentTarget.querySelectorAll<HTMLElement>('.coverage-cell');
+  const index = Array.from(cells).indexOf(event.target);
+  const next = cells[index + step];
+  if (!(next instanceof HTMLAnchorElement)) return;
+  event.preventDefault();
+  next.focus({ preventScroll: true });
+  revealHour(event.currentTarget, next);
+}
+
+function HourGrid({ buckets, target, entry, day }: HourGridProps) {
   const params = route.useParams();
+  const hourSelected = route.useSearch().hour !== undefined;
   const viewport = useRef<HTMLDivElement>(null);
-  const selectedCell = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    if (viewport.current && selectedCell.current) revealHour(viewport.current, selectedCell.current);
-  }, [selected]);
+    const view = viewport.current;
+    const cell = view?.querySelector<HTMLElement>('#target-hour');
+    if (!view || !cell) return;
+    revealHour(view, cell);
+    if (day && !hourSelected) {
+      cell.focus({ preventScroll: true });
+      view.scrollIntoView({ block: 'nearest' });
+    }
+  }, [target, day, hourSelected]);
 
   return (
-    <div ref={viewport} className="panel hour-viewport" tabIndex={0} role="region" aria-label="Hourly coverage by day">
+    <div
+      ref={viewport}
+      onKeyDown={moveHour}
+      className="panel hour-viewport"
+      tabIndex={0}
+      role="region"
+      aria-label="Hourly coverage by day. Use the arrow keys to move between available hours."
+    >
       <div className="hour-grid">
         <span className="hour-label top-0 left-0 z-30 py-3">Day</span>
         {hours.map((hour) => (
@@ -70,7 +115,10 @@ function HourGrid({ buckets, selected }: HourGridProps) {
             bucket={bucket}
             day={Math.floor(index / 24) + 1}
             hour={index % 24}
-            ref={selected === bucket ? selectedCell : undefined}
+            target={target === bucket}
+            entry={entry === bucket}
+            selected={target === bucket && hourSelected}
+            highlight={day === Math.floor(index / 24) + 1}
           />
         ))}
       </div>
@@ -83,26 +131,41 @@ type HourCellProps = {
   bucket: Bucket;
   day: number;
   hour: number;
-  ref?: Ref<HTMLAnchorElement>;
+  target: boolean;
+  entry: boolean;
+  selected: boolean;
+  highlight: boolean;
 };
 
-function HourCell({ params, bucket, day, hour, ref }: HourCellProps) {
+function HourCell({ params, bucket, day, hour, target, entry, selected, highlight }: HourCellProps) {
   const value = bucket.completeness[params.camera];
   const period = `${bucket.start.slice(0, 10)} ${pad(hour)}:00`;
   const label = coverageLabel(period, bucket, params.camera);
-  const className = `coverage-cell ${coverageColor(value)}`;
+  const className = `coverage-cell ${coverageColor(value)} ${highlight ? 'ring-1 ring-sky-200/70' : ''}`;
+  const id = target ? 'target-hour' : undefined;
 
   return (
     <>
-      {hour === 0 && <span className="hour-label left-0 z-10 leading-6">{pad(day)}</span>}
+      {hour === 0 && (
+        <span className={`hour-label left-0 z-10 leading-6 ${highlight ? 'font-bold text-sky-300' : ''}`}>
+          {pad(day)}
+        </span>
+      )}
       {value === undefined ? (
-        <span className={className} title={label} />
+        <span
+          id={id}
+          tabIndex={target ? -1 : undefined}
+          className={selected ? className + ' outline-2 outline-amber-300' : className}
+          title={label}
+          aria-label={label}
+        />
       ) : (
         <Link
           to={route.id}
           params={params}
           search={{ day, hour }}
-          ref={ref}
+          id={id}
+          tabIndex={entry ? 0 : -1}
           resetScroll={false}
           aria-label={label}
           title={label}

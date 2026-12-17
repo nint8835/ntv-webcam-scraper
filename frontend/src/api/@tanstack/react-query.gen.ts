@@ -10,6 +10,7 @@ import {
   getImage,
   getLatestImages,
   getMonthCoverage,
+  getNearbyHours,
   getYearCoverage,
   listImages,
   type Options,
@@ -33,6 +34,9 @@ import type {
   GetMonthCoverageApiCoverageYearMonthGetData,
   GetMonthCoverageApiCoverageYearMonthGetError,
   GetMonthCoverageApiCoverageYearMonthGetResponse,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetError,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponse,
   GetYearCoverageApiCoverageYearGetData,
   GetYearCoverageApiCoverageYearGetError,
   GetYearCoverageApiCoverageYearGetResponse,
@@ -450,3 +454,38 @@ export const getHourCoverageOptions = (options: Options<GetHourCoverageApiCovera
  */
 export const useGetHourCoverageQuery = (options: Options<GetHourCoverageApiCoverageYearMonthDayHourGetData>) =>
   useQuery(getHourCoverageOptions(options));
+
+export const getNearbyHoursQueryKey = (options: Options<GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData>) =>
+  createQueryKey('getNearbyHoursApiCoverageYearMonthDayHourNearbyGet', options);
+
+/**
+ * Get Nearby Hours
+ *
+ * Closest local hours with captures strictly before and after this hour.
+ */
+export const getNearbyHoursOptions = (options: Options<GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData>) =>
+  queryOptions<
+    GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponse,
+    GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetError,
+    GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponse,
+    ReturnType<typeof getNearbyHoursQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getNearbyHours({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getNearbyHoursQueryKey(options),
+  });
+
+/**
+ * Get Nearby Hours
+ *
+ * Closest local hours with captures strictly before and after this hour.
+ */
+export const useGetNearbyHoursQuery = (options: Options<GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData>) =>
+  useQuery(getNearbyHoursOptions(options));

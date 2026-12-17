@@ -1,7 +1,8 @@
+import { Lookup } from './Lookup';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useGetCoverageOverviewQuery, type CameraSummary } from './api';
 import { Archive, Summary, Guide, Failure } from './archive';
-import { pad, type ArchiveMonth } from './coverage';
+import { groupCameras, pad, type ArchiveMonth } from './coverage';
 import { HourlyCoverage } from './HourlyCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
@@ -19,6 +20,7 @@ export function CameraPage() {
 
 function CameraMonth() {
   const params = route.useParams();
+  const { day, hour } = route.useSearch();
   const overview = useGetCoverageOverviewQuery();
 
   if (overview.isPending) return <p>Loading camera…</p>;
@@ -28,11 +30,14 @@ function CameraMonth() {
   const period = { year: Number(params.year), month: Number(params.month) };
   const validDate = /^\d{4}$/.test(params.year) && /^(0?[1-9]|1[0-2])$/.test(params.month);
 
-  if (!camera || !validDate || !inArchive(camera, period)) {
+  if (!camera || !validDate || period.year < 1 || period.year > 9998 || (!day && !inArchive(camera, period))) {
     return <p>There’s no archive for this camera and month.</p>;
   }
 
-  const date = new Date(period.year, period.month - 1, 1);
+  const monthKey = params.year + '-' + pad(period.month);
+  const date = new Date(monthKey + '-01T12:00:00');
+  const selectedDate = day ? monthKey + '-' + pad(day) : '';
+  const invalidDay = day && new Date(selectedDate + 'T12:00:00').getDate() !== day;
   const title = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   return (
@@ -42,6 +47,13 @@ function CameraMonth() {
         {camera.display_name}
       </h1>
       <Summary camera={camera} />
+      <Lookup
+        key={`${camera.camera}-${selectedDate}-${hour}`}
+        groups={groupCameras(overview.data.cameras, overview.dataUpdatedAt)}
+        camera={camera}
+        date={invalidDay ? '' : selectedDate}
+        hour={invalidDay ? undefined : hour}
+      />
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h2>
         <nav className="flex gap-5" aria-label="Select month">
@@ -54,7 +66,11 @@ function CameraMonth() {
         </nav>
       </div>
       <Guide title="Hourly coverage">Select an hour for minute counts. All times are local to Newfoundland.</Guide>
-      <HourlyCoverage period={period} />
+      {invalidDay ? (
+        <p role="alert">That date doesn’t exist. Choose another date.</p>
+      ) : (
+        <HourlyCoverage period={period} summary={camera} />
+      )}
     </>
   );
 }

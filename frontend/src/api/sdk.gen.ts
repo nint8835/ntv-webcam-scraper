@@ -21,6 +21,9 @@ import type {
   GetMonthCoverageApiCoverageYearMonthGetData,
   GetMonthCoverageApiCoverageYearMonthGetErrors,
   GetMonthCoverageApiCoverageYearMonthGetResponses,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses,
   GetYearCoverageApiCoverageYearGetData,
   GetYearCoverageApiCoverageYearGetErrors,
   GetYearCoverageApiCoverageYearGetResponses,
@@ -182,3 +185,21 @@ export const getHourCoverage = <ThrowOnError extends boolean = false>(
     GetHourCoverageApiCoverageYearMonthDayHourGetErrors,
     ThrowOnError
   >({ url: '/api/coverage/{year}/{month}/{day}/{hour}', ...options });
+
+/**
+ * Get Nearby Hours
+ *
+ * Closest local hours with captures strictly before and after this hour.
+ */
+export const getNearbyHours = <ThrowOnError extends boolean = false>(
+  options: Options<GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetData, ThrowOnError>,
+): RequestResult<
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses,
+  GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetResponses,
+    GetNearbyHoursApiCoverageYearMonthDayHourNearbyGetErrors,
+    ThrowOnError
+  >({ url: '/api/coverage/{year}/{month}/{day}/{hour}/nearby', ...options });

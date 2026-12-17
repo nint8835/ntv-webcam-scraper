@@ -1,11 +1,15 @@
+import { useEffect, useRef } from 'react';
+import { getRouteApi } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { getCoverageOverviewOptions, type CameraSummary, type OverviewResponse } from './api';
 import { Archive, Guide, Failure } from './archive';
 import { CameraCard } from './CameraCard';
 import { useMonthlyCoverage, type ArchiveYear } from './useMonthlyCoverage';
+import { Lookup } from './Lookup';
 import coast from './coast.svg';
 
-const sevenDays = 7 * 24 * 60 * 60 * 1000;
+import { groupCameras } from './coverage';
+const route = getRouteApi('/');
 
 export function Home() {
   const overview = useQuery({ ...getCoverageOverviewOptions(), refetchInterval: 60_000 });
@@ -21,7 +25,6 @@ export function Home() {
   return (
     <Archive>
       <Introduction interval={overview.data?.interval_seconds} />
-      <Guide title="Monthly coverage">Select a month to explore hourly coverage.</Guide>
       {cameraList()}
     </Archive>
   );
@@ -55,28 +58,36 @@ function formatInterval(seconds: number) {
 
 function CameraDirectory({ overview, now }: { overview: OverviewResponse; now: number }) {
   const { years, retryFailedYears } = useMonthlyCoverage(overview.years);
-  const { active, historical } = groupCameras(overview.cameras, now);
+  const groups = groupCameras(overview.cameras, now);
+  const { active, historical } = groups;
+  const { camera } = route.useSearch();
+  const selected = overview.cameras.find((item) => item.camera === camera);
+
+  const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (camera && results.current && results.current.getBoundingClientRect().bottom > window.innerHeight) {
+      results.current.scrollIntoView({ block: 'end' });
+    }
+  }, [camera]);
 
   return (
     <>
+      <Lookup groups={groups} camera={selected} />
+      <Guide title="Monthly coverage">Select a month to explore hourly coverage.</Guide>
+      {camera && !selected && <p role="alert">This camera is unavailable. Choose another camera.</p>}
       {retryFailedYears && <Failure retry={retryFailedYears} />}
-      <CameraGroup status="active" cameras={active} years={years} />
-      <CameraGroup status="historical" cameras={historical} years={years} />
+      {selected ? (
+        <div className="scroll-mb-5" ref={results}>
+          <CameraCard camera={selected} years={years} />
+        </div>
+      ) : (
+        <>
+          <CameraGroup status="active" cameras={active} years={years} />
+          <CameraGroup status="historical" cameras={historical} years={years} />
+        </>
+      )}
     </>
   );
-}
-
-function groupCameras(cameras: CameraSummary[], now: number) {
-  const active: CameraSummary[] = [];
-  const historical: CameraSummary[] = [];
-
-  for (const camera of cameras.toSorted((a, b) => a.display_name.localeCompare(b.display_name))) {
-    const recent = Date.parse(camera.last_captured_at) >= now - sevenDays;
-    if (recent) active.push(camera);
-    else historical.push(camera);
-  }
-
-  return { active, historical };
 }
 
 type CameraGroupProps = {

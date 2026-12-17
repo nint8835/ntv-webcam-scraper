@@ -480,3 +480,35 @@ async def get_hour_coverage(
         Resolution.MINUTE,
         camera,
     )
+
+
+class NearbyHours(BaseModel):
+    earlier: datetime | None
+    later: datetime | None
+
+
+@router.get("/{year}/{month}/{day}/{hour}/nearby", responses=_NO_SUCH_DATE)
+async def get_nearby_hours(
+    db: DatabaseSession,
+    year: Year,
+    month: Month,
+    day: Day,
+    hour: Hour,
+    camera: str,
+) -> NearbyHours:
+    """Closest local hours with captures strictly before and after this hour."""
+    start = _date(year, month, day).replace(hour=hour)
+    # Two seeks on (camera, captured_at), even across long archive gaps.
+    stamp = Image.captured_at
+    query = select(stamp).where(Image.camera == camera).limit(1)
+    earlier = await db.scalar(query.where(stamp < start).order_by(stamp.desc()))
+    later = await db.scalar(
+        query.where(stamp >= start + timedelta(hours=1)).order_by(stamp)
+    )
+
+    def local_hour(value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        return from_storage(value.replace(minute=0, second=0, microsecond=0))
+
+    return NearbyHours(earlier=local_hour(earlier), later=local_hour(later))
