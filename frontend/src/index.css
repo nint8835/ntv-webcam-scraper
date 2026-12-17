@@ -1,28 +1,22 @@
-body {
-  margin: 0;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  background: #f4f8fb;
-  color: #132d42;
-  font:
-    1.125rem/1.5 system-ui,
-    sans-serif;
-}
+@import 'tailwindcss';
 
-main {
-  padding: 2rem;
-}
+@layer base {
+  body {
+    @apply grid min-h-svh place-items-center text-lg leading-normal;
+    background: #f4f8fb;
+    color: #132d42;
+    font-family: system-ui, sans-serif;
+  }
 
-h1 {
-  margin: 0;
-  font-size: clamp(2rem, 6vw, 4rem);
-  letter-spacing: -0.05em;
-  line-height: 1.1;
-}
+  h1 {
+    @apply font-bold tracking-tighter;
+    font-size: clamp(2rem, 6vw, 4rem);
+    line-height: 1.1;
+  }
 
-a {
-  color: #006963;
-  font-weight: 600;
-  text-underline-offset: 0.25em;
+  a {
+    @apply font-semibold underline;
+    color: #006963;
+    text-underline-offset: 0.25em;
+  }
 }

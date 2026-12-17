@@ -10,7 +10,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     </>
   ),
   notFoundComponent: () => (
-    <main>
+    <main className="p-8">
       <h1>Page not found</h1>
       <Link to="/">Return home</Link>
     </main>
