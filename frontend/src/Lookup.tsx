@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { CameraSummary } from './api';
-import { hours, pad, type groupCameras } from './coverage';
+import { hours, pad, type CameraGroup } from './coverage';
 
 type Props = {
-  groups: ReturnType<typeof groupCameras>;
+  groups: CameraGroup[];
   camera?: CameraSummary;
   date?: string;
   hour?: number;
@@ -28,12 +28,6 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
       search: { day: Number(day), hour: selectedHour === '' ? undefined : Number(selectedHour) },
     });
   }
-  const options = (cameras: CameraSummary[]) =>
-    cameras.map((item) => (
-      <option key={item.camera} value={item.camera}>
-        {item.display_name}
-      </option>
-    ));
   return (
     <form
       className="lookup"
@@ -55,8 +49,15 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
           }}
         >
           <option value="">All cameras</option>
-          {groups.active.length > 0 && <optgroup label="Active cameras">{options(groups.active)}</optgroup>}
-          {groups.historical.length > 0 && <optgroup label="Historical cameras">{options(groups.historical)}</optgroup>}
+          {groups.map(({ label, cameras }) => (
+            <optgroup key={label} label={label}>
+              {cameras.map((item) => (
+                <option key={item.camera} value={item.camera}>
+                  {item.display_name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         </select>
       </label>
       {camera && (

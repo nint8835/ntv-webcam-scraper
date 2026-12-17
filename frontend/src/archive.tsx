@@ -1,26 +1,6 @@
-import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { CameraSummary } from './api';
-import { coverageColor, formatCount, formatLocalDay } from './coverage';
-
-export function Archive({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <header className="border-b border-slate-800 bg-slate-900/70">
-        <nav className="mx-auto flex h-16 w-[92%] max-w-290 items-center justify-between sm:h-18">
-          <Link to="/" className="flex items-center gap-2 font-bold tracking-tight sm:gap-3 sm:text-xl">
-            <img className="size-8 sm:size-9" src="/lighthouse.svg" alt="" />
-            NTV Webcam Archive
-          </Link>
-          <a className="archive-link" href="/docs">
-            API docs <span aria-hidden="true">↗</span>
-          </a>
-        </nav>
-      </header>
-      <main className="mx-auto w-[92%] max-w-290 pt-4 pb-18 sm:pt-8">{children}</main>
-    </>
-  );
-}
+import { coverageBands, formatCount, formatLocalDay } from './coverage';
 
 export function Summary({ camera }: { camera: CameraSummary }) {
   return (
@@ -44,22 +24,12 @@ export function Guide({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-const bands = [
-  [0, '0%'],
-  [25, '>0–25%'],
-  [50, '>25–50%'],
-  [75, '>50–75%'],
-  [99, '>75–<100%'],
-  [100, '100%'],
-  [undefined, 'Outside range'],
-] as const;
-
 function Legend() {
   return (
     <ul aria-label="Coverage legend" className="flex flex-wrap gap-x-3 gap-y-2 text-xs tabular-nums">
-      {bands.map(([sample, label]) => (
+      {coverageBands.map(({ color, label }) => (
         <li key={label} className="flex items-center gap-1">
-          <i className={`size-3.5 rounded-xs ${coverageColor(sample)}`} />
+          <i className={`size-3.5 rounded-xs ${color}`} />
           {label}
         </li>
       ))}

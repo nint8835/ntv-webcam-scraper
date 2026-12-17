@@ -1,18 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { getCoverageOverviewOptions, type CameraSummary, type OverviewResponse } from './api';
+import { getCoverageOverviewOptions, type OverviewResponse } from './api';
 import { Guide, Failure } from './archive';
 import { CameraCard } from './CameraCard';
-import { useMonthlyCoverage, type ArchiveYear } from './useMonthlyCoverage';
+import { refreshInterval, useMonthlyCoverage, type ArchiveYear } from './useMonthlyCoverage';
 import { Lookup } from './Lookup';
-import { groupCameras } from './coverage';
+import { groupCameras, type CameraGroup } from './coverage';
 import coast from './coast.svg';
 
 const route = getRouteApi('/');
 
 export function Home() {
-  const overview = useQuery({ ...getCoverageOverviewOptions(), refetchInterval: 60_000 });
+  const overview = useQuery({ ...getCoverageOverviewOptions(), refetchInterval: refreshInterval });
 
   function cameraList() {
     if (overview.isPending) return <p role="status">Loading cameras…</p>;
@@ -59,7 +59,6 @@ function formatInterval(seconds: number) {
 function CameraDirectory({ overview, now }: { overview: OverviewResponse; now: number }) {
   const { years, retryFailedYears } = useMonthlyCoverage(overview.years);
   const groups = groupCameras(overview.cameras, now);
-  const { active, historical } = groups;
   const { camera } = route.useSearch();
   const selected = overview.cameras.find((item) => item.camera === camera);
 
@@ -81,25 +80,13 @@ function CameraDirectory({ overview, now }: { overview: OverviewResponse; now: n
           <CameraCard camera={selected} years={years} />
         </div>
       ) : (
-        <>
-          <CameraGroup status="active" cameras={active} years={years} />
-          <CameraGroup status="historical" cameras={historical} years={years} />
-        </>
+        groups.map((group) => <CameraSection key={group.label} {...group} years={years} />)
       )}
     </>
   );
 }
 
-type CameraGroupProps = {
-  status: 'active' | 'historical';
-  cameras: CameraSummary[];
-  years: ArchiveYear[];
-};
-
-function CameraGroup({ status, cameras, years }: CameraGroupProps) {
-  if (!cameras.length) return null;
-
-  const active = status === 'active';
+function CameraSection({ label, active, cameras, years }: CameraGroup & { years: ArchiveYear[] }) {
   const indicator = active ? 'bg-emerald-400 ring-emerald-400/15' : 'bg-slate-400 ring-slate-400/15';
 
   return (
@@ -107,7 +94,7 @@ function CameraGroup({ status, cameras, years }: CameraGroupProps) {
       <div className="mb-4 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="flex items-center gap-3 text-xl font-bold tracking-tight sm:text-2xl">
           <i className={`ml-1 size-2.5 rounded-full ring-4 ${indicator}`} />
-          {active ? 'Active cameras' : 'Historical cameras'}
+          {label}
           <small className="rounded-full bg-slate-800 px-2.5 py-0.5 text-sm tracking-normal text-slate-300">
             {cameras.length}
           </small>

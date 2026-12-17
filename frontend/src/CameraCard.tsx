@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { CameraSummary } from './api';
 import { Summary } from './archive';
-import { coverageLabel, monthNames, pad, coverageColor } from './coverage';
+import { coverageCell, monthNames, monthParams } from './coverage';
 import type { ArchiveYear } from './useMonthlyCoverage';
 
 type CameraCardProps = {
@@ -50,26 +50,20 @@ function MonthCell({ camera, row, monthIndex }: MonthCellProps) {
   const bucket = row.months?.[monthIndex];
 
   if (!bucket) {
-    const state = row.failed ? 'Unavailable' : 'Loading';
+    const title = `${period} · ${row.failed ? 'Unavailable' : 'Loading'}`;
     const style = row.failed ? 'border border-dashed border-rose-400' : 'bg-slate-800 motion-safe:animate-pulse';
-    return (
-      <span className={`coverage-cell ${style}`} title={`${period} · ${state}`} aria-label={`${period} · ${state}`} />
-    );
+    return <span className={`coverage-cell ${style}`} title={title} aria-label={title} />;
   }
 
-  const value = bucket.completeness[camera.camera];
-  const title = coverageLabel(period, bucket, camera.camera);
-  const className = `coverage-cell ${coverageColor(value)}`;
-
-  if (value === undefined) return <span className={className} title={title} aria-label={title} />;
+  const cell = coverageCell(period, bucket, camera.camera);
+  if (bucket.completeness[camera.camera] === undefined) return <span {...cell} />;
 
   return (
     <Link
       to="/cameras/$camera/$year/$month"
-      params={{ camera: camera.camera, year: String(row.year), month: pad(monthIndex + 1) }}
-      className={className}
-      title={title}
-      aria-label={`${camera.display_name} ${title}`}
+      params={{ camera: camera.camera, ...monthParams({ year: row.year, month: monthIndex + 1 }) }}
+      {...cell}
+      aria-label={`${camera.display_name} ${cell.title}`}
     />
   );
 }

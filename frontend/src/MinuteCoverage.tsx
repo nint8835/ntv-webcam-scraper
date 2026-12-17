@@ -17,12 +17,9 @@ function returnToHour() {
 
 export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
   const hour = pad(time.hour);
-  const { camera, first_captured_at: first, last_captured_at: last } = summary;
+  const { camera } = summary;
   const completeness = bucket.completeness[camera];
   const count = bucket.counts[camera] ?? 0;
-  const key = bucket.start.slice(0, 13);
-  const start = first.startsWith(key) ? first.slice(11, 16) : undefined;
-  const end = last.startsWith(key) ? last.slice(11, 16) : undefined;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     // Wait for the router to finish restoring the page scroll position.
@@ -57,21 +54,18 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
       </p>
       {count ? (
         <ImageViewer key={camera} summary={summary} bucket={bucket} backToHour={returnToHour}>
-          {(open) => <MinuteGrid camera={camera} time={time} start={start} end={end} open={open} />}
+          {(open) => <MinuteGrid summary={summary} bucket={bucket} time={time} open={open} />}
         </ImageViewer>
       ) : (
         <Nearby camera={camera} time={time} />
       )}
-      <a
-        href="#target-hour"
-        onClick={(event) => {
-          event.preventDefault();
-          returnToHour();
-        }}
+      <button
+        type="button"
+        onClick={returnToHour}
         className="archive-link mt-4 inline-block min-[1060px]:not-focus-visible:sr-only"
       >
         Back to hours
-      </a>
+      </button>
     </aside>
   );
 }
@@ -112,19 +106,11 @@ export function Nearby({ camera, time }: { camera: string; time: Hour }) {
 
 const digits = Array.from({ length: 10 }, (_, digit) => digit);
 
-function MinuteGrid({
-  camera,
-  time,
-  start,
-  end,
-  open,
-}: {
-  camera: string;
-  time: Hour;
-  start?: string;
-  end?: string;
-  open: (minute: string) => void;
-}) {
+function MinuteGrid({ summary, bucket, time, open }: MinuteCoverageProps & { open: (minute: string) => void }) {
+  const { camera, first_captured_at: first, last_captured_at: last } = summary;
+  const key = bucket.start.slice(0, 13);
+  const start = first.startsWith(key) ? first.slice(11, 16) : undefined;
+  const end = last.startsWith(key) ? last.slice(11, 16) : undefined;
   const { token } = useImageAccess();
   const [active, setActive] = useState<number>();
   const query = useGetHourCoverageQuery({ path: time, query: { camera: [camera] } });
@@ -138,8 +124,8 @@ function MinuteGrid({
     );
 
   const buckets = query.data.buckets;
-  const first = buckets.findIndex((bucket) => bucket.counts[camera]);
-  const entry = active !== undefined && buckets[active]?.counts[camera] ? active : first;
+  const firstMinute = buckets.findIndex((bucket) => bucket.counts[camera]);
+  const entry = active !== undefined && buckets[active]?.counts[camera] ? active : firstMinute;
   const partial = (start && !start.endsWith(':00')) || (end && !end.endsWith(':59'));
 
   function move(event: KeyboardEvent<HTMLTableElement>) {

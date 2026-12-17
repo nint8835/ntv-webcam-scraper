@@ -1,4 +1,7 @@
 import { createContext, useContext } from 'react';
+
+export const invalidKey = 'Invalid or expired API key. Enter a new key.';
+
 export const ImageAccess = createContext<{
   token: string;
   message: string;

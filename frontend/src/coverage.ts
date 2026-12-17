@@ -23,32 +23,57 @@ export function formatPercent(value: number) {
   return Number(value.toFixed(1)) + '%';
 }
 
-export function coverageLabel(period: string, bucket: Bucket, camera: string) {
+const outsideRange = { label: 'Outside range', color: 'outside-range' };
+const complete = { label: '100%', color: 'bg-sky-300' };
+const partialBands = [
+  { max: 0, label: '0%', color: 'bg-orange-400' },
+  { max: 25, label: '>0–25%', color: 'bg-sky-900' },
+  { max: 50, label: '>25–50%', color: 'bg-sky-700' },
+  { max: 75, label: '>50–75%', color: 'bg-sky-600' },
+  { max: 100, label: '>75–<100%', color: 'bg-sky-400' },
+];
+export const coverageBands = [...partialBands, complete, outsideRange];
+
+export function coverageCell(period: string, bucket: Bucket, camera: string) {
   const value = bucket.completeness[camera];
-  if (value === undefined) return `${period} · Outside recorded range`;
-
-  const count = formatCaptures(bucket.counts[camera] ?? 0);
-  return `${period} · ${formatPercent(value)} · ${count}`;
-}
-
-export function coverageColor(value: number | undefined) {
-  if (value === undefined) return 'outside-range';
-  if (value === 0) return 'bg-orange-400';
-  if (value <= 25) return 'bg-sky-900';
-  if (value <= 50) return 'bg-sky-700';
-  if (value <= 75) return 'bg-sky-600';
-  if (value < 100) return 'bg-sky-400';
-  return 'bg-sky-300';
+  function cell(color: string, description: string) {
+    const title = `${period} · ${description}`;
+    return { title, 'aria-label': title, className: `coverage-cell ${color}` };
+  }
+  if (value === undefined) return cell(outsideRange.color, 'Outside recorded range');
+  const band = value >= 100 ? complete : partialBands.find(({ max }) => value <= max)!;
+  return cell(band.color, `${formatPercent(value)} · ${formatCaptures(bucket.counts[camera] ?? 0)}`);
 }
 
 const sevenDays = 7 * 24 * 60 * 60 * 1000;
 
-export function groupCameras(cameras: CameraSummary[], now: number) {
+export type CameraGroup = { label: string; active: boolean; cameras: CameraSummary[] };
+
+export function groupCameras(cameras: CameraSummary[], now: number): CameraGroup[] {
   const active: CameraSummary[] = [];
   const historical: CameraSummary[] = [];
   for (const camera of cameras.toSorted((a, b) => a.display_name.localeCompare(b.display_name))) {
     const recent = Date.parse(camera.last_captured_at) >= now - sevenDays;
     (recent ? active : historical).push(camera);
   }
-  return { active, historical };
+  return [
+    { label: 'Active cameras', active: true, cameras: active },
+    { label: 'Historical cameras', active: false, cameras: historical },
+  ].filter((group) => group.cameras.length > 0);
+}
+
+export function parseMonth(year: string, month: string): ArchiveMonth | undefined {
+  if (!/^\d{4}$/.test(year) || !/^(0?[1-9]|1[0-2])$/.test(month)) return;
+  if (Number(year) < 1 || Number(year) > 9998) return;
+  return { year: Number(year), month: Number(month) };
+}
+
+export function monthParams({ year, month }: ArchiveMonth) {
+  return { year: String(year).padStart(4, '0'), month: pad(month) };
+}
+
+export function adjacentMonth({ year, month }: ArchiveMonth, offset: -1 | 1) {
+  if (month + offset === 0) return { year: year - 1, month: 12 };
+  if (month + offset === 13) return { year: year + 1, month: 1 };
+  return { year, month: month + offset };
 }

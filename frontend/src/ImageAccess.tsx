@@ -1,4 +1,4 @@
-import { ImageAccess } from './useImageAccess';
+import { ImageAccess, invalidKey } from './useImageAccess';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 // The API verifies the JWT. Its expiration only controls how long we retain it locally.
@@ -12,14 +12,12 @@ function expiresAt(token: string): number {
   }
 }
 
-const invalid = 'Invalid or expired API key. Enter a new key.';
-
 export function ImageAccessProvider({ children }: { children: ReactNode }) {
   const [access, setAccess] = useState({ token: '', expires: 0, message: '' });
   const setToken = useCallback((token: string, message = '') => {
     const expires = token ? expiresAt(token) : 0;
     if (token && !(expires > Date.now())) {
-      setAccess({ token: '', expires: 0, message: invalid });
+      setAccess({ token: '', expires: 0, message: invalidKey });
       return;
     }
     setAccess({ token, expires, message });
@@ -44,9 +42,5 @@ export function ImageAccessProvider({ children }: { children: ReactNode }) {
     };
   }, [access, setToken]);
 
-  return (
-    <ImageAccess.Provider value={{ token: access.token, message: access.message, setToken }}>
-      {children}
-    </ImageAccess.Provider>
-  );
+  return <ImageAccess value={{ token: access.token, message: access.message, setToken }}>{children}</ImageAccess>;
 }

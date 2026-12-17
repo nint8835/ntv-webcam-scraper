@@ -7,15 +7,15 @@ export type ArchiveYear = {
   failed: boolean;
 };
 
-const refreshInterval = 60_000;
+export const refreshInterval = 60_000;
 
 export function useMonthlyCoverage(annualBuckets: Bucket[]) {
   // Read the archive's local year, independent of the visitor's time zone.
   const archiveYears = annualBuckets.map((bucket) => Number(bucket.start.slice(0, 4)));
-  const queries = archiveYears.map((year) => ({
+  const queries = archiveYears.map((year, index) => ({
     ...getYearCoverageOptions({ path: { year } }),
     staleTime: refreshInterval,
-    refetchInterval: year === archiveYears.at(-1) ? refreshInterval : (false as const),
+    refetchInterval: index === archiveYears.length - 1 ? refreshInterval : undefined,
   }));
 
   const results = useQueries({ queries });
