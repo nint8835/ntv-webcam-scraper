@@ -14,6 +14,15 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
   const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState(date);
   const [selectedHour, setSelectedHour] = useState(hour?.toString() ?? '');
+  function showCoverage(slug: string) {
+    const [year, month, day] = selectedDate.split('-');
+    void navigate({
+      to: '/cameras/$camera/$year/$month',
+      resetScroll: false,
+      params: { camera: slug, year, month },
+      search: { day: Number(day), hour: selectedHour === '' ? undefined : Number(selectedHour) },
+    });
+  }
   const options = (cameras: CameraSummary[]) =>
     cameras.map((item) => (
       <option key={item.camera} value={item.camera}>
@@ -26,14 +35,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
       aria-label="Find coverage"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!camera || !selectedDate) return;
-        const [year, month, day] = selectedDate.split('-');
-        void navigate({
-          to: '/cameras/$camera/$year/$month',
-          resetScroll: false,
-          params: { camera: camera.camera, year, month },
-          search: { day: Number(day), hour: selectedHour === '' ? undefined : Number(selectedHour) },
-        });
+        if (camera && selectedDate) showCoverage(camera.camera);
       }}
     >
       <label>
@@ -42,6 +44,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
           value={camera?.camera ?? ''}
           onChange={(event) => {
             const slug = event.target.value;
+            if (slug && selectedDate) return showCoverage(slug);
             setSelectedDate('');
             setSelectedHour('');
             void navigate({ to: '/', search: slug ? { camera: slug } : {}, resetScroll: false });
@@ -83,12 +86,27 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
               ))}
             </select>
           </label>
-          <button
-            disabled={!selectedDate}
-            className="min-h-11 rounded-lg bg-sky-300 px-5 font-semibold text-slate-950 enabled:cursor-pointer enabled:hover:bg-sky-200 disabled:opacity-50"
-          >
-            Show coverage
-          </button>
+          <div className="flex gap-3">
+            {selectedDate && (
+              <button
+                type="button"
+                className="archive-link min-h-11"
+                onClick={() => {
+                  setSelectedDate('');
+                  setSelectedHour('');
+                  if (date) void navigate({ to: '/', search: { camera: camera.camera } });
+                }}
+              >
+                Clear date
+              </button>
+            )}
+            <button
+              disabled={!selectedDate}
+              className="min-h-11 grow rounded-lg bg-sky-300 px-5 font-semibold text-slate-950 enabled:cursor-pointer enabled:hover:bg-sky-200 disabled:opacity-50"
+            >
+              Show coverage
+            </button>
+          </div>
         </>
       )}
     </form>

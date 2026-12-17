@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useGetHourCoverageQuery, useGetNearbyHoursQuery, type CameraSummary, type Bucket } from './api';
+import { useImageAccess } from './useImageAccess';
 import { ImageViewer } from './ImageViewer';
 import { Failure } from './archive';
 import { formatCount, formatLocalDay, formatPercent, monthNames, pad, type ArchiveMonth } from './coverage';
@@ -38,25 +39,22 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
       className="panel scroll-my-4 p-4 text-sm text-slate-400 focus:outline-none min-[1060px]:sticky min-[1060px]:top-4 sm:p-5"
       aria-live="polite"
     >
-      <p>{summary.display_name} · Newfoundland time</p>
-      <h3 className="my-1 text-lg font-semibold text-slate-100">
-        {formatLocalDay(bucket.start)} · {hour}:00–{hour}:59
+      <h3 className="text-lg font-semibold text-slate-100 tabular-nums">
+        {formatLocalDay(bucket.start)} ·{' '}
+        <span className="whitespace-nowrap">
+          {hour}:00–{hour}:59
+        </span>
       </h3>
-      {completeness === undefined ? (
-        <p>This hour is outside the recorded range.</p>
-      ) : (
-        <>
-          {(start || end) && (
-            <p>
-              Recorded range this hour · {start ?? hour + ':00'}–{end ?? hour + ':59'}
-            </p>
-          )}
-          <p>
-            {formatPercent(completeness)} of expected captures · {formatCount(count)}{' '}
-            {count === 1 ? 'capture' : 'captures'}
-          </p>
-        </>
-      )}
+      <p className="mt-1 wrap-anywhere">{summary.display_name} · Newfoundland time</p>
+      <p className="mt-3 text-slate-200 tabular-nums">
+        {completeness === undefined ? (
+          'Outside recorded range'
+        ) : (
+          <>
+            {formatCount(count)} {count === 1 ? 'capture' : 'captures'} · {formatPercent(completeness)} coverage
+          </>
+        )}
+      </p>
       {count ? (
         <ImageViewer key={camera} summary={summary} bucket={bucket} backToHour={returnToHour}>
           {(open) => <MinuteGrid camera={camera} time={time} start={start} end={end} open={open} />}
@@ -72,13 +70,13 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
         }}
         className="archive-link mt-4 inline-block min-[1060px]:not-focus-visible:sr-only"
       >
-        Back to selected hour
+        Back to hours
       </a>
     </aside>
   );
 }
 
-function Nearby({ camera, time }: { camera: string; time: Hour }) {
+export function Nearby({ camera, time }: { camera: string; time: Hour }) {
   const query = useGetNearbyHoursQuery({ path: time, query: { camera } });
   if (query.isError)
     return (
@@ -95,8 +93,9 @@ function Nearby({ camera, time }: { camera: string; time: Hour }) {
         Finding nearby captures…
       </p>
     );
+  if (!query.data.earlier && !query.data.later) return <p className="mt-4">No nearby captures.</p>;
   function link(label: string, stamp: string | null) {
-    if (!stamp) return <p>No {label.toLowerCase()} captures</p>;
+    if (!stamp) return null;
     const [year, month, day] = stamp.slice(0, 10).split('-');
     const hour = stamp.slice(11, 13);
     return (
@@ -112,7 +111,7 @@ function Nearby({ camera, time }: { camera: string; time: Hour }) {
   }
   return (
     <div className="mt-4 space-y-1">
-      <h4 className="font-semibold text-slate-100">Nearest hours with captures</h4>
+      <h4 className="font-semibold text-slate-100">Nearest captures</h4>
       {link('Earlier', query.data.earlier)}
       {link('Later', query.data.later)}
     </div>
@@ -134,10 +133,11 @@ function MinuteGrid({
   end?: string;
   open: (minute: string) => void;
 }) {
+  const { token } = useImageAccess();
   const [active, setActive] = useState<number>();
   const query = useGetHourCoverageQuery({ path: time, query: { camera: [camera] } });
 
-  if (query.isError) return <Failure retry={query.refetch} />;
+  if (query.isError) return <Failure scope="Minute counts" retry={query.refetch} />;
   if (query.isPending)
     return (
       <p className="min-h-72" role="status">
@@ -165,10 +165,24 @@ function MinuteGrid({
 
   return (
     <>
-      <h4 id="minute-title" className="mt-6 font-semibold text-slate-100">
+      <h4 id="minute-title" className="mt-4 border-t border-slate-700 pt-3 font-semibold text-slate-100">
         Captures per minute
       </h4>
-      <table className="minute-grid" aria-labelledby="minute-title" aria-describedby="minute-help" onKeyDown={move}>
+      {partial && (
+        <p>
+          Recorded {start ?? pad(time.hour) + ':00'}–{end ?? pad(time.hour) + ':59'}
+        </p>
+      )}
+      <p id="minute-help" className="sr-only">
+        {!token && 'Viewing images requires an API key. '}Blank cells mean no captures.
+        {partial && ' Stripes mark minutes outside the recorded range.'}
+      </p>
+      <table
+        className="minute-grid"
+        aria-labelledby="minute-title"
+        aria-describedby="minute-help minute-keys"
+        onKeyDown={move}
+      >
         <thead>
           <tr>
             <td />
@@ -217,10 +231,8 @@ function MinuteGrid({
           ))}
         </tbody>
       </table>
-      <p id="minute-help">
-        Select a count to view that minute’s captures. Blank cells mean no captures.
-        {partial && ' Striped cells are outside the recorded range.'}
-        <span className="sr-only"> Use arrow keys to move between counts.</span>
+      <p id="minute-keys" className="minute-tip sr-only">
+        Use arrow keys to move between counts.
       </p>
     </>
   );

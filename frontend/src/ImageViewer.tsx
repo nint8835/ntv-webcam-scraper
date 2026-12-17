@@ -27,11 +27,12 @@ export function ImageViewer({
   return (
     <>
       {children(setTarget)}
-      <div className="mt-2 flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           className="archive-link flex min-h-10 items-center gap-2 text-slate-300"
           aria-haspopup="dialog"
+          title={token ? undefined : 'API key required'}
           onClick={() => setTarget(lastCapture)}
         >
           <svg

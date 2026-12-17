@@ -16,7 +16,7 @@ export function Home() {
 
   function cameraList() {
     if (overview.isPending) return <p role="status">Loading cameras…</p>;
-    if (!overview.data) return <Failure retry={overview.refetch} />;
+    if (!overview.data) return <Failure scope="Camera list" retry={overview.refetch} />;
     if (!overview.data.cameras.length) return <p>No captures have been archived yet.</p>;
 
     return <CameraDirectory overview={overview.data} now={overview.dataUpdatedAt} />;
@@ -39,9 +39,9 @@ function Introduction({ interval }: { interval?: number }) {
         <h1 className="text-[clamp(1.875rem,3.7vw,2.875rem)] leading-tight font-bold tracking-tight">
           Newfoundland webcams
         </h1>
-        <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-slate-300 lg:text-base">
-          This archive saves snapshots from NTV’s live webcams every {frequency}. Explore each camera’s history and see
-          when snapshots were captured.
+        <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-pretty text-slate-300 lg:text-base">
+          This archive saves snapshots from NTV’s live webcams every {frequency}. Check coverage by camera, date and
+          hour.
         </p>
       </div>
       <img className="absolute right-0 bottom-0 -z-10 w-66 sm:w-[45%] sm:max-w-lg" src={coast} alt="" />
@@ -75,7 +75,7 @@ function CameraDirectory({ overview, now }: { overview: OverviewResponse; now: n
       <Lookup groups={groups} camera={selected} />
       <Guide title="Monthly coverage">Select a month to explore hourly coverage.</Guide>
       {camera && !selected && <p role="alert">This camera is unavailable. Choose another camera.</p>}
-      {retryFailedYears && <Failure retry={retryFailedYears} />}
+      {retryFailedYears && <Failure scope="Monthly coverage for some years" retry={retryFailedYears} />}
       {selected ? (
         <div className="scroll-mb-5" ref={results}>
           <CameraCard camera={selected} years={years} />

@@ -20,8 +20,8 @@
   }
 
   .monthly-grid {
-    @apply mt-5 grid-cols-[30px_repeat(12,minmax(0,1fr))] gap-0.75 text-[10px] text-slate-400;
-    @apply sm:grid-cols-[36px_repeat(12,minmax(0,1fr))] sm:gap-1 sm:text-xs lg:gap-1.5;
+    @apply mt-5 grid-cols-[36px_repeat(6,minmax(0,1fr))] gap-x-1 gap-y-2 text-xs text-slate-400;
+    @apply sm:grid-cols-[36px_repeat(12,minmax(0,1fr))] sm:gap-1 lg:gap-1.5;
   }
 
   .hour-viewport {
@@ -37,7 +37,7 @@
   }
 
   .minute-grid {
-    @apply my-3 w-full table-fixed border-separate border-spacing-0.75 text-center text-xs tabular-nums;
+    @apply mt-1 mb-2 w-full table-fixed border-separate border-spacing-0.75 text-center text-xs tabular-nums;
   }
 
   .minute-grid th {
@@ -53,7 +53,36 @@
   }
 
   .monthly-grid .coverage-cell {
-    @apply h-6.5;
+    @apply mt-4.5 h-6.5 sm:mt-0;
+  }
+
+  /* Include the mobile month label in the link's touch target. */
+  .monthly-grid a.coverage-cell::after {
+    @apply absolute inset-0 sm:hidden;
+    content: '';
+  }
+
+  .hour-panel {
+    container-type: inline-size;
+  }
+
+  .hour-tip,
+  .hour-pan {
+    display: none;
+  }
+
+  @container (width < 690px) {
+    .hour-pan {
+      display: block;
+    }
+  }
+
+  .hour-panel:has(a:focus-visible) .hour-tip {
+    display: block;
+  }
+
+  .minute-grid:has(button:focus-visible) + .minute-tip {
+    @apply not-sr-only;
   }
 
   a.coverage-cell {
@@ -71,7 +100,7 @@
     @apply grid min-w-0 gap-1.5 text-sm font-medium text-slate-300;
   }
   .lookup label:first-child,
-  .lookup button {
+  .lookup > div {
     @apply col-span-full lg:col-span-1;
   }
   .lookup label:first-child {

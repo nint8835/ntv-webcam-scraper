@@ -3,7 +3,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useGetMonthCoverageQuery, type CameraSummary, type Bucket } from './api';
 import { Failure } from './archive';
 import { coverageColor, coverageLabel, monthNames, pad, type ArchiveMonth } from './coverage';
-import { MinuteCoverage } from './MinuteCoverage';
+import { MinuteCoverage, Nearby } from './MinuteCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -16,8 +16,8 @@ export function HourlyCoverage({ period, summary }: { period: ArchiveMonth; summ
     query: { camera: [camera], resolution: 'hour' },
   });
 
-  if (query.isError) return <Failure retry={query.refetch} />;
-  if (query.isPending) return <p>Loading hourly coverage…</p>;
+  if (query.isError) return <Failure scope="Hourly coverage" retry={query.refetch} />;
+  if (query.isPending) return <p role="status">Loading hourly coverage…</p>;
 
   // The API returns 24 local clock hours per day, including daylight saving transitions.
   const { buckets } = query.data;
@@ -28,24 +28,23 @@ export function HourlyCoverage({ period, summary }: { period: ArchiveMonth; summ
   const row = day ? buckets.slice((day - 1) * 24, day * 24) : [];
   const target = selected ?? row.find((bucket) => bucket.counts[camera]) ?? row.find(recorded) ?? row[0] ?? first;
   const outsideDay = day !== undefined && !row.some(recorded);
+  const recordedHours = row.filter((bucket) => bucket.counts[camera]).length;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-5 min-[1060px]:grid-cols-[minmax(0,1fr)_344px]">
-      <HourGrid buckets={buckets} target={target} entry={target && recorded(target) ? target : first} day={day} />
-      {time && selected ? (
-        <MinuteCoverage key={selected.start} summary={summary} time={time} bucket={selected} />
-      ) : (
-        <aside className={`panel p-5 text-sm text-slate-300 ${outsideDay ? 'max-[1060px]:order-first' : ''}`}>
-          {day && (
-            <h3 className="mb-2 font-semibold text-slate-100">
-              {pad(day)} {monthNames[period.month - 1]} {period.year}
-            </h3>
-          )}
+    <div className={`grid grid-cols-1 items-start gap-5 ${day ? 'min-[1060px]:grid-cols-[minmax(0,1fr)_344px]' : ''}`}>
+      {day && !time && (
+        <aside className="panel p-5 text-sm text-slate-300 min-[1060px]:col-start-2 min-[1060px]:row-start-1">
+          <h3 className="mb-2 font-semibold text-slate-100">
+            {pad(day)} {monthNames[period.month - 1]} {period.year}
+          </h3>
           {outsideDay
-            ? 'This day is outside the recorded range. Choose an hour to find nearby captures.'
-            : 'Select a coloured cell to inspect that hour’s captures.'}
+            ? 'This day is outside the recorded range.'
+            : `${recordedHours} ${recordedHours === 1 ? 'hour' : 'hours'} with captures`}
+          {!recordedHours && <Nearby camera={camera} time={{ ...period, day, hour: 0 }} />}
         </aside>
       )}
+      <HourGrid buckets={buckets} target={target} entry={target && recorded(target) ? target : first} day={day} />
+      {time && selected && <MinuteCoverage key={selected.start} summary={summary} time={time} bucket={selected} />}
     </div>
   );
 }
@@ -86,41 +85,47 @@ function HourGrid({ buckets, target, entry, day }: HourGridProps) {
     const cell = view?.querySelector<HTMLElement>('#target-hour');
     if (!view || !cell) return;
     revealHour(view, cell);
-    if (day && !hourSelected) {
+    if (day && !hourSelected && entry === target) {
       cell.focus({ preventScroll: true });
       view.scrollIntoView({ block: 'nearest' });
     }
-  }, [target, day, hourSelected]);
+  }, [target, day, hourSelected, entry]);
 
   return (
-    <div
-      ref={viewport}
-      onKeyDown={moveHour}
-      className="panel hour-viewport"
-      tabIndex={0}
-      role="region"
-      aria-label="Hourly coverage by day. Use the arrow keys to move between available hours."
-    >
-      <div className="hour-grid">
-        <span className="hour-label top-0 left-0 z-30 py-3">Day</span>
-        {hours.map((hour) => (
-          <span key={hour} className="hour-label top-0 z-20 py-3">
-            {pad(hour)}
-          </span>
-        ))}
-        {buckets.map((bucket, index) => (
-          <HourCell
-            key={bucket.start}
-            params={params}
-            bucket={bucket}
-            day={Math.floor(index / 24) + 1}
-            hour={index % 24}
-            target={target === bucket}
-            entry={entry === bucket}
-            selected={target === bucket && hourSelected}
-            highlight={day === Math.floor(index / 24) + 1}
-          />
-        ))}
+    <div className="hour-panel min-w-0">
+      <p className="hour-pan mb-2 text-xs text-slate-300">↔ Scroll sideways to see all 24 hours</p>
+      <p className="hour-tip mb-2 text-xs text-slate-300">
+        Use arrow keys to move between hours. Press Enter to see minutes.
+      </p>
+      <div
+        ref={viewport}
+        onKeyDown={moveHour}
+        className="panel hour-viewport"
+        tabIndex={entry ? undefined : 0}
+        role="region"
+        aria-label="Hourly coverage by day. Use the arrow keys to move between available hours."
+      >
+        <div className="hour-grid">
+          <span className="hour-label top-0 left-0 z-30 py-3">Day</span>
+          {hours.map((hour) => (
+            <span key={hour} className="hour-label top-0 z-20 py-3">
+              {pad(hour)}
+            </span>
+          ))}
+          {buckets.map((bucket, index) => (
+            <HourCell
+              key={bucket.start}
+              params={params}
+              bucket={bucket}
+              day={Math.floor(index / 24) + 1}
+              hour={index % 24}
+              target={target === bucket}
+              entry={entry === bucket}
+              selected={target === bucket && hourSelected}
+              highlight={day === Math.floor(index / 24) + 1}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

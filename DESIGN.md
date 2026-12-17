@@ -172,7 +172,7 @@ Use the system sans stack throughout. Keep the same face for numbers and enable 
 | Camera card | 18/28px, then 20/28px at sm | 600 |
 | Body and lookup values | 16/24px | 400 |
 | Field labels and links | 14/20px | 500 and 600 |
-| Grid axes | 12/16px, monthly labels start at 10px | 500 |
+| Grid axes | 12/16px | 500 |
 
 Tighten the first four roles by 0.025em. Let long camera names wrap anywhere. The introduction uses relaxed 15px copy, increasing to 16px at lg.
 
@@ -204,7 +204,7 @@ The lighthouse and archive name link home. API docs sits opposite. Use Clear Sky
 
 ### Lookup and buttons
 
-Start with a full-width camera select. Selecting a camera reveals date, hour and Show coverage. Keep hour and submit disabled until a date is present. Fields are 44px tall with 8px horizontal padding. Primary buttons have a 44px minimum height and dark text. Show coverage uses 20px horizontal padding.
+Start with a full-width camera select. Selecting a camera reveals date, hour and Show coverage. Keep hour and submit disabled until a date is present. Carry the chosen date and hour across camera changes and offer Clear date. Fields are 44px tall with 8px horizontal padding. Primary buttons have a 44px minimum height and dark text. Show coverage uses 20px horizontal padding.
 
 Enabled fields and viewer controls gain a Clear Sky border on hover. Lookup and dialog focus uses a 2px Clear Sky outline with 2px offset. Disabled lookup fields use 60% opacity, lookup buttons and viewer controls 50%, and the access submit button 70%.
 
@@ -214,15 +214,15 @@ Pair each group heading with a 10px status dot, a 4px ring at 15% opacity and a 
 
 ### Coverage grids
 
-The legend samples six fills in 14px squares and labels the hatch separately. Monthly rows reserve 30px for the year, then 12 equal columns of 26px-tall cells. At sm the year expands to 36px. Gaps step from 3 to 4 to 6px at base, sm and lg.
+Label all six legend bands and the hatch. Repeat the monthly percentage, count and any partial range endpoints under the month heading. Use day, abbreviated month and year for capture dates. Reserve 36px for the year. Below sm, use two rows of six months with 44px-tall touch targets including the labels. At sm, use one row of 12 months with shared labels. Keep fills 26px tall.
 
-Hourly rows reserve 40px for the day and keep 24 local hours across a minimum grid width of 688px. Use 24px cells with 4px gaps. Scroll inside the panel with sticky axes. Arrow keys move among adjacent linked hours. Hover and keyboard focus outline linked cells by 2px with 1px offset. A 1px ring tracks the day and a 2px Lantern outline marks the hour.
+Hourly rows reserve 40px for the day and keep 24 local hours across a minimum grid width of 688px. Use 24px cells with 4px gaps. Scroll inside the panel with sticky axes. Show a horizontal scroll hint when hours overflow. Show arrow-key help on keyboard focus in both hour and minute grids. Arrow keys move among adjacent linked hours. Hover and keyboard focus outline linked cells by 2px with 1px offset. A 1px ring tracks the day and a 2px Lantern outline marks the hour.
 
 ### Minute detail and viewer
 
-Use a table with six rows of ten minutes, a 24px label column, 24px-tall cells and 3px gaps. Give each cell an accessible local time and count or range status. Show positive counts as buttons with bold dark figures. Arrow keys move between recorded minutes. Leave measured zeros blank and hatch minutes outside the recorded range. An empty hour offers nearby captures. Failed requests pair an alert with Try again.
+Use a table with six rows of ten minutes, a 24px label column, 24px-tall cells and 3px gaps. Give each cell an accessible local time and count or range status. Show positive counts as buttons with bold dark figures. Arrow keys move between recorded minutes. Leave measured zeros blank and hatch minutes outside the recorded range. An empty day or hour offers nearby captures. Failed requests pair an alert with Try again.
 
-Selecting a count opens the first capture in that minute, including after key entry. Place the lock and View captures action below the counts. Explain key retention before submission. Open the lock when a key is present and offer Forget key. On close, release the images and keep the last timestamp for Resume until the hour changes or access ends. An empty result offers Back to hourly coverage.
+Keep the date, hour, camera, local time, total and percentage together. Show the recorded interval for partial hours. Selecting a count opens the first capture in that minute, including after key entry. Place the lock and View captures action below the counts. Explain key retention before submission. Open the lock when a key is present and offer Forget key. On close, release the images and keep the last timestamp for Resume until the hour changes or access ends. An empty result offers Back to hourly coverage.
 
 Use the same day, abbreviated month and year in the minute panel and viewer. The centered dialog leaves 16px on each side and grows from a 28rem key form to a 64rem viewer. Keep the camera and Newfoundland time above the photograph. Fit the whole image within a 16:9 area capped at 60dvh. Put the timestamp, minute selector and Previous/Next controls below it. Disable navigation at either end.
 

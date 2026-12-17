@@ -6,17 +6,6 @@ export const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug
 export const pad = (value: number) => String(value).padStart(2, '0');
 export const formatCount = (count: number) => count.toLocaleString('en-CA');
 
-const captureDate = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'America/St_Johns',
-});
-
-export function formatDate(timestamp: string) {
-  return captureDate.format(new Date(timestamp));
-}
-
 export function formatLocalDay(timestamp: string) {
   const [year, month, day] = timestamp.slice(0, 10).split('-');
   return `${day} ${monthNames[Number(month) - 1]} ${year}`;

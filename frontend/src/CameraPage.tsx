@@ -1,8 +1,8 @@
 import { Lookup } from './Lookup';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { useGetCoverageOverviewQuery, type CameraSummary } from './api';
+import { useGetCoverageOverviewQuery, useGetYearCoverageQuery, type CameraSummary } from './api';
 import { Archive, Summary, Guide, Failure } from './archive';
-import { groupCameras, pad, type ArchiveMonth } from './coverage';
+import { formatCount, formatLocalDay, formatPercent, groupCameras, pad, type ArchiveMonth } from './coverage';
 import { HourlyCoverage } from './HourlyCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
@@ -23,8 +23,8 @@ function CameraMonth() {
   const { day, hour } = route.useSearch();
   const overview = useGetCoverageOverviewQuery();
 
-  if (overview.isPending) return <p>Loading camera…</p>;
-  if (overview.isError) return <Failure retry={overview.refetch} />;
+  if (overview.isPending) return <p role="status">Loading camera…</p>;
+  if (overview.isError) return <Failure scope="Camera details" retry={overview.refetch} />;
 
   const camera = overview.data.cameras.find((item) => item.camera === params.camera);
   const period = { year: Number(params.year), month: Number(params.month) };
@@ -65,13 +65,50 @@ function CameraMonth() {
           </MonthLink>
         </nav>
       </div>
-      <Guide title="Hourly coverage">Select an hour for minute counts. All times are local to Newfoundland.</Guide>
+      <MonthSummary camera={camera} period={period} monthKey={monthKey} />
+      <Guide title="Hourly coverage">Select an hour for minute counts. Newfoundland time.</Guide>
       {invalidDay ? (
         <p role="alert">That date doesn’t exist. Choose another date.</p>
       ) : (
         <HourlyCoverage period={period} summary={camera} />
       )}
     </>
+  );
+}
+
+function MonthSummary({ camera, period, monthKey }: { camera: CameraSummary; period: ArchiveMonth; monthKey: string }) {
+  const query = useGetYearCoverageQuery({ path: { year: period.year } });
+  if (query.isPending) return <p role="status">Loading monthly coverage…</p>;
+  if (query.isError || !query.data.buckets[period.month - 1])
+    return <Failure scope="Monthly coverage" retry={query.refetch} />;
+  const bucket = query.data.buckets[period.month - 1];
+  const value = bucket.completeness[camera.camera];
+  const first = camera.first_captured_at;
+  const last = camera.last_captured_at;
+  const count = bucket.counts[camera.camera] ?? 0;
+  return (
+    <p className="mt-1 text-sm text-slate-300 tabular-nums">
+      {value === undefined ? (
+        'Month outside recorded range'
+      ) : (
+        <>
+          <strong className="text-slate-100">{formatPercent(value)}</strong> of expected captures · {formatCount(count)}{' '}
+          {count === 1 ? 'capture' : 'captures'}
+          {first.startsWith(monthKey) && (
+            <>
+              {' '}
+              · From {formatLocalDay(first)} at {first.slice(11, 16)}
+            </>
+          )}
+          {last.startsWith(monthKey) && (
+            <>
+              {' '}
+              · Until {formatLocalDay(last)} at {last.slice(11, 16)}
+            </>
+          )}
+        </>
+      )}
+    </p>
   );
 }
 

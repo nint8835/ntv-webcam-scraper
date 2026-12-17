@@ -15,15 +15,22 @@ export function CameraCard({ camera, years }: CameraCardProps) {
       <h3 className="text-lg font-semibold tracking-tight wrap-anywhere sm:text-xl">{camera.display_name}</h3>
       <Summary camera={camera} />
       <div className="monthly-grid">
-        <span />
+        <span className="hidden sm:block" />
         {monthNames.map((name) => (
-          <span key={name}>{name}</span>
+          <span className="hidden sm:block" key={name}>
+            {name}
+          </span>
         ))}
         {years.map((row) => (
           <div className="contents" key={row.year}>
-            <span className="text-left">{row.year}</span>
+            <span className="row-span-2 text-left sm:row-span-1">{row.year}</span>
             {monthNames.map((name, index) => (
-              <MonthCell key={name} camera={camera} row={row} monthIndex={index} />
+              <div key={name} className="relative">
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 sm:hidden">
+                  {name}
+                </span>
+                <MonthCell camera={camera} row={row} monthIndex={index} />
+              </div>
             ))}
           </div>
         ))}
