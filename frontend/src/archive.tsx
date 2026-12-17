@@ -9,7 +9,7 @@ export function Archive({ children }: { children: ReactNode }) {
       <header className="border-b border-slate-800 bg-slate-900/70">
         <nav className="mx-auto flex h-16 w-[92%] max-w-290 items-center justify-between sm:h-18">
           <Link to="/" className="flex items-center gap-2 font-bold tracking-tight sm:gap-3 sm:text-xl">
-            <ArchiveIcon />
+            <img className="size-8 sm:size-9" src="/lighthouse.svg" alt="" />
             NTV Webcam Archive
           </Link>
           <a className="archive-link" href="/docs">
@@ -68,26 +68,5 @@ export function Failure({ retry }: { retry: () => void }) {
         Try again
       </button>
     </p>
-  );
-}
-
-function ArchiveIcon() {
-  return (
-    <svg
-      className="size-7 text-sky-600 sm:size-8"
-      width="32"
-      height="32"
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect width="32" height="32" rx="9" fill="currentColor" />
-      <g stroke="white" strokeWidth="1.8">
-        <circle cx="16" cy="16" r="10" />
-        {Array.from({ length: 6 }, (_, i) => (
-          <path key={i} transform={`rotate(${i * 60} 16 16)`} d="M16 6L21 16" />
-        ))}
-      </g>
-    </svg>
   );
 }
