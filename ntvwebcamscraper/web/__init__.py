@@ -55,7 +55,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         await engine.dispose()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="NTV Webcam Archive API", lifespan=lifespan)
 app.include_router(images.router)
 app.include_router(coverage.router)
 
