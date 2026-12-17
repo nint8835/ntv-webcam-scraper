@@ -220,9 +220,11 @@ Hourly rows reserve 40px for the day and keep 24 local hours across a minimum gr
 
 ### Minute detail and viewer
 
-Read six rows of ten minutes against a 26px label column. Use 24px cells with 3px gaps. Show positive counts in bold dark figures and leave zero cells blank. An empty hour offers nearby captures. Failed requests pair an alert with Try again.
+Use a table with six rows of ten minutes, a 24px label column, 24px-tall cells and 3px gaps. Give each cell an accessible local time and count or range status. Show positive counts as buttons with bold dark figures. Arrow keys move between recorded minutes. Leave measured zeros blank and hatch minutes outside the recorded range. An empty hour offers nearby captures. Failed requests pair an alert with Try again.
 
-Place the lock and View captures link below the counts. The centered dialog leaves 16px on each side and grows from a 28rem key form to a 64rem viewer. Keep the camera and Newfoundland time above the photograph. Fit the whole image within a 16:9 area capped at 60dvh. Put the timestamp, minute selector and Previous/Next controls below it. Disable navigation at either end.
+Selecting a count opens the first capture in that minute, including after key entry. Place the lock and View captures action below the counts. Explain key retention before submission. Open the lock when a key is present and offer Forget key. On close, release the images and keep the last timestamp for Resume until the hour changes or access ends. An empty result offers Back to hourly coverage.
+
+Use the same day, abbreviated month and year in the minute panel and viewer. The centered dialog leaves 16px on each side and grows from a 28rem key form to a 64rem viewer. Keep the camera and Newfoundland time above the photograph. Fit the whole image within a 16:9 area capped at 60dvh. Put the timestamp, minute selector and Previous/Next controls below it. Disable navigation at either end.
 
 ## Do's and Don'ts
 

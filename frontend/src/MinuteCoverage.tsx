@@ -1,12 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useGetHourCoverageQuery, useGetNearbyHoursQuery, type CameraSummary, type Bucket } from './api';
 import { ImageViewer } from './ImageViewer';
 import { Failure } from './archive';
-import { formatCount, formatPercent, monthNames, pad, type ArchiveMonth } from './coverage';
+import { formatCount, formatLocalDay, formatPercent, monthNames, pad, type ArchiveMonth } from './coverage';
 
 type Hour = ArchiveMonth & { day: number; hour: number };
 type MinuteCoverageProps = { summary: CameraSummary; time: Hour; bucket: Bucket };
+
+function returnToHour() {
+  const cell = document.getElementById('target-hour');
+  cell?.focus({ preventScroll: true });
+  cell?.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
 
 export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
   const hour = pad(time.hour);
@@ -34,7 +40,7 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
     >
       <p>{summary.display_name} · Newfoundland time</p>
       <h3 className="my-1 text-lg font-semibold text-slate-100">
-        {pad(time.day)} {monthNames[time.month - 1]} {time.year} · {hour}:00–{hour}:59
+        {formatLocalDay(bucket.start)} · {hour}:00–{hour}:59
       </h3>
       {completeness === undefined ? (
         <p>This hour is outside the recorded range.</p>
@@ -51,15 +57,18 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
           </p>
         </>
       )}
-      {count ? <MinuteGrid camera={camera} time={time} /> : <Nearby camera={camera} time={time} />}
-      {count > 0 && <ImageViewer key={camera} summary={summary} bucket={bucket} />}
+      {count ? (
+        <ImageViewer key={camera} summary={summary} bucket={bucket} backToHour={returnToHour}>
+          {(open) => <MinuteGrid camera={camera} time={time} start={start} end={end} open={open} />}
+        </ImageViewer>
+      ) : (
+        <Nearby camera={camera} time={time} />
+      )}
       <a
         href="#target-hour"
         onClick={(event) => {
           event.preventDefault();
-          const cell = document.getElementById('target-hour');
-          cell?.focus({ preventScroll: true });
-          cell?.scrollIntoView({ block: 'center', inline: 'nearest' });
+          returnToHour();
         }}
         className="archive-link mt-4 inline-block min-[1060px]:not-focus-visible:sr-only"
       >
@@ -112,7 +121,20 @@ function Nearby({ camera, time }: { camera: string; time: Hour }) {
 
 const digits = Array.from({ length: 10 }, (_, digit) => digit);
 
-function MinuteGrid({ camera, time }: { camera: string; time: Hour }) {
+function MinuteGrid({
+  camera,
+  time,
+  start,
+  end,
+  open,
+}: {
+  camera: string;
+  time: Hour;
+  start?: string;
+  end?: string;
+  open: (minute: string) => void;
+}) {
+  const [active, setActive] = useState<number>();
   const query = useGetHourCoverageQuery({ path: time, query: { camera: [camera] } });
 
   if (query.isError) return <Failure retry={query.refetch} />;
@@ -123,34 +145,83 @@ function MinuteGrid({ camera, time }: { camera: string; time: Hour }) {
       </p>
     );
 
+  const buckets = query.data.buckets;
+  const first = buckets.findIndex((bucket) => bucket.counts[camera]);
+  const entry = active !== undefined && buckets[active]?.counts[camera] ? active : first;
+  const partial = (start && !start.endsWith(':00')) || (end && !end.endsWith(':59'));
+
+  function move(event: KeyboardEvent<HTMLTableElement>) {
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[event.key];
+    if (!delta || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    for (let i = entry + delta; i >= 0 && i < buckets.length; i += delta) {
+      const next = event.currentTarget.querySelector<HTMLButtonElement>(`[data-minute="${i}"]`);
+      if (next) {
+        next.focus();
+        break;
+      }
+    }
+  }
+
   return (
     <>
-      <h4 className="mt-6 font-semibold text-slate-100">Captures per minute</h4>
-      <div className="minute-grid">
-        <span />
-        {digits.map((digit) => (
-          <span key={digit}>{digit}</span>
-        ))}
-        {query.data.buckets.map((bucket, minute) => {
-          const count = bucket.counts[camera] ?? 0;
-          const label = `${pad(time.hour)}:${pad(minute)}`;
-          const style = count ? 'bg-sky-300 font-bold text-slate-950' : 'bg-slate-800';
-
-          return (
-            <div key={minute} className="contents">
-              {minute % 10 === 0 && <span>:{pad(minute)}</span>}
-              <span
-                className={`h-6 rounded-xs leading-6 ${style}`}
-                title={label}
-                aria-label={`${label} · ${count} captures`}
-              >
-                {count > 0 ? count : null}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <p>Each row covers ten minutes. Blank cells indicate minutes with no captures.</p>
+      <h4 id="minute-title" className="mt-6 font-semibold text-slate-100">
+        Captures per minute
+      </h4>
+      <table className="minute-grid" aria-labelledby="minute-title" aria-describedby="minute-help" onKeyDown={move}>
+        <thead>
+          <tr>
+            <td />
+            {digits.map((digit) => (
+              <th key={digit} scope="col">
+                {digit}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {digits.slice(0, 6).map((row) => (
+            <tr key={row}>
+              <th scope="row">:{row}0</th>
+              {digits.map((digit) => {
+                const minute = row * 10 + digit;
+                const count = buckets[minute]?.counts[camera] ?? 0;
+                const label = `${pad(time.hour)}:${pad(minute)}`;
+                const outside = (start && label < start) || (end && label > end);
+                const status = outside ? 'Outside recorded range' : `${count} ${count === 1 ? 'capture' : 'captures'}`;
+                const description = `${label} · ${status}`;
+                return (
+                  <td key={digit} title={description}>
+                    {count ? (
+                      <button
+                        type="button"
+                        data-minute={minute}
+                        tabIndex={minute === entry ? 0 : -1}
+                        onFocus={() => setActive(minute)}
+                        onClick={() => open(label)}
+                        aria-label={`${description} · View captures`}
+                        aria-haspopup="dialog"
+                        className="h-6 w-full cursor-pointer rounded-xs bg-sky-300 font-bold text-slate-950 hover:bg-sky-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-300"
+                      >
+                        {count}
+                      </button>
+                    ) : (
+                      <span className={`block h-6 rounded-xs ${outside ? 'outside-range' : 'bg-slate-800'}`}>
+                        <span className="sr-only">{description}</span>
+                      </span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p id="minute-help">
+        Select a count to view that minute’s captures. Blank cells mean no captures.
+        {partial && ' Striped cells are outside the recorded range.'}
+        <span className="sr-only"> Use arrow keys to move between counts.</span>
+      </p>
     </>
   );
 }

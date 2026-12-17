@@ -17,6 +17,11 @@ export function formatDate(timestamp: string) {
   return captureDate.format(new Date(timestamp));
 }
 
+export function formatLocalDay(timestamp: string) {
+  const [year, month, day] = timestamp.slice(0, 10).split('-');
+  return `${day} ${monthNames[Number(month) - 1]} ${year}`;
+}
+
 export function formatPercent(value: number) {
   // Rounding must never turn partial coverage into a gap or a full period.
   if (value > 0 && value < 0.1) return '<0.1%';

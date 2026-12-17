@@ -1,25 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getImage, listImages, type Bucket, type CameraSummary, type ImageSummary } from './api';
 import { useImageAccess } from './useImageAccess';
-import { formatDate } from './coverage';
+import { formatLocalDay } from './coverage';
 
 type ViewerProps = { summary: CameraSummary; bucket: Bucket };
 
-export function ImageViewer(props: ViewerProps) {
+export function ImageViewer({
+  children,
+  backToHour,
+  ...props
+}: ViewerProps & {
+  children: (open: (minute: string) => void) => ReactNode;
+  backToHour: () => void;
+}) {
   const { token, setToken } = useImageAccess();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  // null closes the viewer, an empty string opens the whole hour.
+  const [target, setTarget] = useState<string | null>(null);
+  const [lastCapture, setLastCapture] = useState('');
+  if (!token && lastCapture) setLastCapture('');
+
+  useLayoutEffect(() => {
+    if (target !== null) dialog.current?.showModal();
+  }, [target]);
+
   return (
     <>
+      {children(setTarget)}
       <div className="mt-2 flex items-center justify-between gap-2">
         <button
           type="button"
           className="archive-link flex min-h-10 items-center gap-2 text-slate-300"
           aria-haspopup="dialog"
-          onClick={() => {
-            setOpen(true);
-            dialog.current?.showModal();
-          }}
+          onClick={() => setTarget(lastCapture)}
         >
           <svg
             aria-hidden="true"
@@ -31,9 +44,9 @@ export function ImageViewer(props: ViewerProps) {
             strokeWidth="2"
           >
             <rect x="4" y="10" width="16" height="12" rx="3" />
-            <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+            <path d={token ? 'M7 10V7a5 5 0 0 1 10 0' : 'M7 10V7a5 5 0 0 1 10 0v3'} />
           </svg>
-          View captures
+          {lastCapture ? `Resume at ${lastCapture.slice(11, 19)}` : 'View captures'}
         </button>
         {token && (
           <button className="archive-link min-h-10" onClick={() => setToken('')}>
@@ -43,11 +56,23 @@ export function ImageViewer(props: ViewerProps) {
       </div>
       <dialog
         ref={dialog}
-        onClose={() => setOpen(false)}
+        onClose={() => setTarget(null)}
         aria-labelledby="viewer-title"
         className="panel m-auto w-[calc(100%-2rem)] max-w-md text-slate-100 backdrop:bg-slate-950/85 has-[figure]:max-w-5xl"
       >
-        {open && <Session key={token ? 'viewer' : 'prompt'} {...props} close={() => dialog.current?.close()} />}
+        {target !== null && (
+          <Session
+            key={token ? 'viewer' : 'prompt'}
+            {...props}
+            target={target}
+            remember={setLastCapture}
+            close={() => dialog.current?.close()}
+            backToHour={() => {
+              dialog.current?.close();
+              backToHour();
+            }}
+          />
+        )}
       </dialog>
     </>
   );
@@ -58,13 +83,26 @@ function requestOptions(auth: string, signal: AbortSignal) {
   return { auth, signal, cache: 'no-store', redirect: 'error' } as const;
 }
 
-function Session({ summary, bucket, close }: ViewerProps & { close: () => void }) {
+function Session({
+  summary,
+  bucket,
+  close,
+  target,
+  remember,
+  backToHour,
+}: ViewerProps & {
+  close: () => void;
+  target: string;
+  remember: (timestamp: string) => void;
+  backToHour: () => void;
+}) {
   const { camera, display_name: name } = summary;
   const { start, end } = bucket;
   const { token: key, message, setToken } = useImageAccess();
   const [attempt, setAttempt] = useState(0);
   const [images, setImages] = useState<ImageSummary[]>([]);
   const [error, setError] = useState('');
+  const [empty, setEmpty] = useState('');
   const [index, setIndex] = useState(0);
   const reject = useCallback(
     (status: number) => {
@@ -98,10 +136,19 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
         cursor = result.data.next_cursor;
       } while (cursor);
       if (!items.length) {
-        setError('No captures are available for this hour. Choose another hour.');
+        setEmpty('No captures are available for this hour.');
+        remember('');
         return;
       }
-      setIndex((i) => Math.min(i, items.length - 1));
+      const position = items.findIndex((item) =>
+        target.length === 5 ? item.captured_at.slice(11, 16) === target : item.captured_at === target,
+      );
+      if (target && position < 0) {
+        setEmpty('The selected capture is no longer available.');
+        remember('');
+        return;
+      }
+      setIndex(Math.max(0, position));
       setImages(items);
     }
     load().catch(() => {
@@ -109,13 +156,17 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
       setError('Couldn’t load captures.');
     });
     return () => controller.abort();
-  }, [camera, start, end, key, reject, attempt]);
+  }, [camera, start, end, key, reject, attempt, target, remember]);
 
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (images.length) closeButton.current?.focus();
   }, [images]);
   const current = key && images[index];
+  const timestamp = current && current.captured_at;
+  useEffect(() => {
+    if (timestamp) remember(timestamp);
+  }, [timestamp, remember]);
   const minute = (item: ImageSummary) => item.captured_at.slice(11, 16);
   const step = useCallback(
     (delta: number) => {
@@ -145,7 +196,7 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
             {name}
           </h2>
           <p className="mt-1 text-slate-400">
-            {formatDate(start)} · {start.slice(11, 13)}:00–{start.slice(11, 13)}:59 Newfoundland time
+            {formatLocalDay(start)} · {start.slice(11, 13)}:00–{start.slice(11, 13)}:59 Newfoundland time
           </p>
         </div>
         <button className="archive-link -my-2 min-h-11" ref={closeButton} onClick={close}>
@@ -186,6 +237,13 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
             </div>
           </figcaption>
         </figure>
+      ) : empty ? (
+        <div className="px-5 pb-5" role="status">
+          <p>{empty}</p>
+          <button className="archive-link min-h-11" onClick={backToHour}>
+            Back to hourly coverage
+          </button>
+        </div>
       ) : key ? (
         <div className="px-5 pb-5" role="status">
           {error ? (
@@ -219,7 +277,8 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
           }}
         >
           <p id="key-help" className="mb-4 text-slate-300">
-            Archived images aren’t currently available to the public. Enter your API key to view them.
+            Archived images aren’t currently available to the public. Enter your API key to view{' '}
+            {target.length === 5 ? `captures at ${target}` : 'them'}.
           </p>
           <label className="font-semibold">
             API key
@@ -227,12 +286,18 @@ function Session({ summary, bucket, close }: ViewerProps & { close: () => void }
               type="password"
               required
               pattern=".*\S.*"
+              ref={(input) => {
+                if (input) input.autofocus = true;
+              }}
               autoFocus
               autoComplete="off"
-              aria-describedby="key-help"
+              aria-describedby="key-help key-retention"
               className="viewer-control mt-2 block w-full text-base font-normal"
             />
           </label>
+          <p id="key-retention" className="mt-2 text-xs leading-5 text-slate-400">
+            This tab remembers your key until it expires, you reload, or you select Forget key.
+          </p>
           {message && (
             <p className="mt-3 text-orange-300" role="alert">
               {message}
