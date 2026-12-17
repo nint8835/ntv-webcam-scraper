@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useGetHourCoverageQuery, useGetNearbyHoursQuery, type CameraSummary, type Bucket } from './api';
+import { ImageViewer } from './ImageViewer';
 import { Failure } from './archive';
 import { formatCount, formatPercent, monthNames, pad, type ArchiveMonth } from './coverage';
 
@@ -51,6 +52,7 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
         </>
       )}
       {count ? <MinuteGrid camera={camera} time={time} /> : <Nearby camera={camera} time={time} />}
+      {count > 0 && <ImageViewer key={camera} summary={summary} bucket={bucket} />}
       <a
         href="#target-hour"
         onClick={(event) => {

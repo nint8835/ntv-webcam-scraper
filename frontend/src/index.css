@@ -81,3 +81,13 @@
     @apply outline-2 outline-offset-2 outline-sky-300;
   }
 }
+
+@layer components {
+  .viewer-control {
+    @apply min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-3 font-medium text-slate-100 enabled:hover:border-sky-300 disabled:opacity-50;
+  }
+
+  dialog :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sky-300;
+  }
+}
