@@ -1,0 +1,127 @@
+@import 'tailwindcss';
+
+@layer components {
+  .archive-link {
+    @apply text-sm font-semibold text-sky-300 underline-offset-4 hover:underline;
+  }
+
+  .archive-intro {
+    @apply relative isolate flex min-h-54 items-center overflow-hidden rounded-2xl border border-slate-700/70;
+    @apply bg-linear-to-br from-slate-900 via-slate-900 to-sky-900 px-5 pt-6 pb-28 sm:px-[4%] sm:py-9;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-slate-800 bg-slate-900;
+  }
+
+  .monthly-grid,
+  .hour-grid {
+    @apply grid items-center text-center font-medium tabular-nums;
+  }
+
+  .monthly-grid {
+    @apply mt-5 grid-cols-[36px_repeat(6,minmax(0,1fr))] gap-x-1 gap-y-2 text-xs text-slate-400;
+    @apply sm:grid-cols-[36px_repeat(12,minmax(0,1fr))] sm:gap-1 lg:gap-1.5;
+  }
+
+  .hour-viewport {
+    @apply max-h-[45svh] overflow-auto min-[1060px]:max-h-[78vh] sm:max-h-[55vh];
+  }
+
+  .hour-grid {
+    @apply min-w-172 grid-cols-[40px_repeat(24,1fr)] gap-1 pr-3 pb-3 text-xs text-slate-300;
+  }
+
+  .hour-label {
+    @apply sticky bg-slate-900 ring-4 ring-slate-900;
+  }
+
+  .minute-grid {
+    @apply mt-1 mb-2 w-full table-fixed border-separate border-spacing-0.75 text-center text-xs tabular-nums;
+  }
+
+  .minute-grid th {
+    @apply font-medium;
+  }
+
+  .minute-grid thead td {
+    @apply w-6;
+  }
+
+  .coverage-cell {
+    @apply block h-6 rounded-sm;
+  }
+
+  .monthly-grid .coverage-cell {
+    @apply mt-4.5 h-6.5 sm:mt-0;
+  }
+
+  /* Include the mobile month label in the link's touch target. */
+  .monthly-grid a.coverage-cell::after {
+    @apply absolute inset-0 sm:hidden;
+    content: '';
+  }
+
+  .hour-panel {
+    container-type: inline-size;
+  }
+
+  .hour-tip,
+  .hour-pan {
+    display: none;
+  }
+
+  @container (width < 690px) {
+    .hour-pan {
+      display: block;
+    }
+  }
+
+  .hour-panel:has(a:focus-visible) .hour-tip {
+    display: block;
+  }
+
+  .minute-grid:has(button:focus-visible) + .minute-tip {
+    @apply not-sr-only;
+  }
+
+  a.coverage-cell {
+    @apply outline-offset-1 hover:outline-2 focus-visible:outline-2;
+  }
+
+  .outside-range {
+    background: repeating-linear-gradient(135deg, var(--color-slate-800) 0 3px, var(--color-slate-700) 3px 4px);
+  }
+
+  .lookup {
+    @apply my-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto_auto];
+  }
+  .lookup label {
+    @apply grid min-w-0 gap-1.5 text-sm font-medium text-slate-300;
+  }
+  .lookup label:first-child,
+  .lookup > div {
+    @apply col-span-full lg:col-span-1;
+  }
+  .lookup label:first-child {
+    @apply sm:col-span-1;
+  }
+  .lookup label:only-child {
+    @apply col-span-full;
+  }
+  .lookup select,
+  .lookup input {
+    @apply h-11 w-full min-w-0 rounded-lg border border-slate-600 bg-slate-900 px-2 text-base font-normal text-slate-100 enabled:hover:border-sky-300 disabled:opacity-60;
+  }
+  .lookup :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sky-300;
+  }
+
+  .viewer-control {
+    @apply min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-3 font-medium text-slate-100 enabled:hover:border-sky-300 disabled:opacity-50;
+  }
+
+  dialog :focus-visible {
+    @apply outline-2 outline-offset-2 outline-sky-300;
+  }
+}

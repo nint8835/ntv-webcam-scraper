@@ -11,3 +11,6 @@ images
 LICENSE
 README.md
 timelapses
+
+frontend/node_modules
+frontend/dist

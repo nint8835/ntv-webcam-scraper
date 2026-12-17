@@ -161,3 +161,5 @@ cython_debug/
 
 images/
 timelapses/
+
+.codex/hooks.json
