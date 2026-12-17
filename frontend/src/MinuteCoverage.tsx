@@ -45,23 +45,23 @@ function MinuteGrid({ camera, time }: { camera: string; time: Hour }) {
         {query.data.buckets.map((bucket, minute) => {
           const count = bucket.counts[camera] ?? 0;
           const label = `${pad(time.hour)}:${pad(minute)}`;
-          const style = count ? 'bg-sky-300 font-bold text-slate-950' : 'bg-slate-800 text-slate-400';
+          const style = count ? 'bg-sky-300 font-bold text-slate-950' : 'bg-slate-800';
 
           return (
             <div key={minute} className="contents">
               {minute % 10 === 0 && <span>:{pad(minute)}</span>}
               <span
-                className={`rounded-xs leading-6 ${style}`}
+                className={`h-6 rounded-xs leading-6 ${style}`}
                 title={label}
                 aria-label={`${label} · ${count} captures`}
               >
-                {count}
+                {count > 0 ? count : null}
               </span>
             </div>
           );
         })}
       </div>
-      <p>Each row covers ten minutes. A zero means no capture was saved that minute.</p>
+      <p>Each row covers ten minutes. Blank cells indicate minutes with no captures.</p>
     </>
   );
 }
