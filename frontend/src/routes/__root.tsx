@@ -1,11 +1,13 @@
-import type { QueryClient } from '@tanstack/react-query';
-import { createRootRouteWithContext, Link, Outlet } from '@tanstack/react-router';
+import { Archive } from '../archive';
+import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+export const Route = createRootRoute({
   component: () => (
     <div className="flex min-h-dvh flex-col">
-      <Outlet />
+      <Archive>
+        <Outlet />
+      </Archive>
       <footer className="mt-auto border-t border-slate-800 px-4 py-6 text-center text-sm text-slate-400">
         Webcam imagery from{' '}
         <a className="archive-link" href="https://ntvplus.ca/webcams">
@@ -18,9 +20,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     </div>
   ),
   notFoundComponent: () => (
-    <main className="p-8">
+    <>
       <h1>Page not found</h1>
       <Link to="/">Return home</Link>
-    </main>
+    </>
   ),
 });

@@ -4,7 +4,7 @@ import { useGetHourCoverageQuery, useGetNearbyHoursQuery, type CameraSummary, ty
 import { useImageAccess } from './useImageAccess';
 import { ImageViewer } from './ImageViewer';
 import { Failure } from './archive';
-import { formatCount, formatLocalDay, formatPercent, monthNames, pad, type ArchiveMonth } from './coverage';
+import { formatCaptures, formatLocalDay, formatPercent, pad, type ArchiveMonth } from './coverage';
 
 type Hour = ArchiveMonth & { day: number; hour: number };
 type MinuteCoverageProps = { summary: CameraSummary; time: Hour; bucket: Bucket };
@@ -51,7 +51,7 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
           'Outside recorded range'
         ) : (
           <>
-            {formatCount(count)} {count === 1 ? 'capture' : 'captures'} · {formatPercent(completeness)} coverage
+            {formatCaptures(count)} · {formatPercent(completeness)} coverage
           </>
         )}
       </p>
@@ -78,15 +78,7 @@ export function MinuteCoverage({ summary, time, bucket }: MinuteCoverageProps) {
 
 export function Nearby({ camera, time }: { camera: string; time: Hour }) {
   const query = useGetNearbyHoursQuery({ path: time, query: { camera } });
-  if (query.isError)
-    return (
-      <div role="alert">
-        Nearby hours couldn’t load.{' '}
-        <button className="archive-link" onClick={() => query.refetch()}>
-          Try again
-        </button>
-      </div>
-    );
+  if (query.isError) return <Failure scope="Nearby hours" retry={query.refetch} />;
   if (query.isPending)
     return (
       <p className="min-h-32" role="status">
@@ -105,7 +97,7 @@ export function Nearby({ camera, time }: { camera: string; time: Hour }) {
         params={{ camera, year, month }}
         search={{ day: Number(day), hour: Number(hour) }}
       >
-        {label} · {day} {monthNames[Number(month) - 1]} {year}, {hour}:00
+        {label} · {formatLocalDay(stamp)}, {hour}:00
       </Link>
     );
   }
@@ -202,7 +194,7 @@ function MinuteGrid({
                 const count = buckets[minute]?.counts[camera] ?? 0;
                 const label = `${pad(time.hour)}:${pad(minute)}`;
                 const outside = (start && label < start) || (end && label > end);
-                const status = outside ? 'Outside recorded range' : `${count} ${count === 1 ? 'capture' : 'captures'}`;
+                const status = outside ? 'Outside recorded range' : formatCaptures(count);
                 const description = `${label} · ${status}`;
                 return (
                   <td key={digit} title={description}>

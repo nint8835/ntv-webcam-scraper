@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getImage, listImages, type Bucket, type CameraSummary, type ImageSummary } from './api';
 import { useImageAccess } from './useImageAccess';
+import { Failure } from './archive';
 import { formatLocalDay } from './coverage';
 
 type ViewerProps = { summary: CameraSummary; bucket: Bucket };
@@ -8,21 +9,28 @@ type ViewerProps = { summary: CameraSummary; bucket: Bucket };
 export function ImageViewer({
   children,
   backToHour,
-  ...props
+  summary,
+  bucket,
 }: ViewerProps & {
   children: (open: (minute: string) => void) => ReactNode;
   backToHour: () => void;
 }) {
   const { token, setToken } = useImageAccess();
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const hour = bucket.start.slice(11, 13);
   // null closes the viewer, an empty string opens the whole hour.
   const [target, setTarget] = useState<string | null>(null);
   const [lastCapture, setLastCapture] = useState('');
   if (!token && lastCapture) setLastCapture('');
 
   useLayoutEffect(() => {
-    if (target !== null) dialog.current?.showModal();
-  }, [target]);
+    if (target === null) return;
+    const modal = dialog.current;
+    if (!modal?.open) modal?.showModal();
+    if (token) closeButton.current?.focus();
+    else modal?.querySelector('input')?.focus();
+  }, [target, token]);
 
   return (
     <>
@@ -62,17 +70,35 @@ export function ImageViewer({
         className="panel m-auto w-[calc(100%-2rem)] max-w-md text-slate-100 backdrop:bg-slate-950/85 has-[figure]:max-w-5xl"
       >
         {target !== null && (
-          <Session
-            key={token ? 'viewer' : 'prompt'}
-            {...props}
-            target={target}
-            remember={setLastCapture}
-            close={() => dialog.current?.close()}
-            backToHour={() => {
-              dialog.current?.close();
-              backToHour();
-            }}
-          />
+          <>
+            <header className="flex items-start justify-between gap-3 p-5">
+              <div>
+                <h2 id="viewer-title" className="text-lg font-semibold wrap-anywhere">
+                  {summary.display_name}
+                </h2>
+                <p className="mt-1 text-slate-400">
+                  {formatLocalDay(bucket.start)} · {hour}:00–{hour}:59 Newfoundland time
+                </p>
+              </div>
+              <button className="archive-link -my-2 min-h-11" ref={closeButton} onClick={() => dialog.current?.close()}>
+                Close
+              </button>
+            </header>
+            {token ? (
+              <Session
+                summary={summary}
+                bucket={bucket}
+                target={target}
+                remember={setLastCapture}
+                backToHour={() => {
+                  dialog.current?.close();
+                  backToHour();
+                }}
+              />
+            ) : (
+              <KeyForm target={target} />
+            )}
+          </>
         )}
       </dialog>
     </>
@@ -84,25 +110,52 @@ function requestOptions(auth: string, signal: AbortSignal) {
   return { auth, signal, cache: 'no-store', redirect: 'error' } as const;
 }
 
+function minute(item: ImageSummary) {
+  return item.captured_at.slice(11, 16);
+}
+
+async function loadHour(
+  query: { camera: string[]; start: string; end: string },
+  options: ReturnType<typeof requestOptions>,
+  reject: (status: number) => void,
+) {
+  const items: ImageSummary[] = [];
+  let cursor: string | null = null;
+  do {
+    const result: Awaited<ReturnType<typeof listImages>> = await listImages({
+      ...options,
+      query: { ...query, limit: 1000, cursor },
+    });
+    options.signal.throwIfAborted();
+    const status = result.response?.status;
+    if (status === 401 || status === 403) {
+      reject(status);
+      return;
+    }
+    if (!result.data) throw new Error();
+    items.push(...result.data.images);
+    cursor = result.data.next_cursor;
+  } while (cursor);
+  return items;
+}
+
 function Session({
   summary,
   bucket,
-  close,
   target,
   remember,
   backToHour,
 }: ViewerProps & {
-  close: () => void;
   target: string;
   remember: (timestamp: string) => void;
   backToHour: () => void;
 }) {
   const { camera, display_name: name } = summary;
   const { start, end } = bucket;
-  const { token: key, message, setToken } = useImageAccess();
+  const { token, setToken } = useImageAccess();
   const [attempt, setAttempt] = useState(0);
   const [images, setImages] = useState<ImageSummary[]>([]);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   const [empty, setEmpty] = useState('');
   const [index, setIndex] = useState(0);
   const reject = useCallback(
@@ -118,31 +171,18 @@ function Session({
   );
 
   useEffect(() => {
-    if (!key) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
-      const items: ImageSummary[] = [];
-      let cursor: string | null = null;
-      do {
-        const result: Awaited<ReturnType<typeof listImages>> = await listImages({
-          ...requestOptions(key, signal),
-          query: { camera: [camera], start, end, limit: 1000, cursor },
-        });
-        if (signal.aborted) return;
-        const status = result.response?.status;
-        if (status === 401 || status === 403) return reject(status);
-        if (!result.data) throw new Error();
-        items.push(...result.data.images);
-        cursor = result.data.next_cursor;
-      } while (cursor);
+      const items = await loadHour({ camera: [camera], start, end }, requestOptions(token, signal), reject);
+      if (!items || signal.aborted) return;
       if (!items.length) {
         setEmpty('No captures are available for this hour.');
         remember('');
         return;
       }
       const position = items.findIndex((item) =>
-        target.length === 5 ? item.captured_at.slice(11, 16) === target : item.captured_at === target,
+        target.length === 5 ? minute(item) === target : item.captured_at === target,
       );
       if (target && position < 0) {
         setEmpty('The selected capture is no longer available.');
@@ -154,21 +194,17 @@ function Session({
     }
     load().catch(() => {
       if (signal.aborted) return;
-      setError('Couldn’t load captures.');
+      setFailed(true);
     });
     return () => controller.abort();
-  }, [camera, start, end, key, reject, attempt, target, remember]);
+  }, [camera, start, end, token, reject, attempt, target, remember]);
 
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (images.length) closeButton.current?.focus();
-  }, [images]);
-  const current = key && images[index];
-  const timestamp = current && current.captured_at;
+  const current = images[index];
+  const timestamp = current?.captured_at;
   useEffect(() => {
     if (timestamp) remember(timestamp);
   }, [timestamp, remember]);
-  const minute = (item: ImageSummary) => item.captured_at.slice(11, 16);
+
   const step = useCallback(
     (delta: number) => {
       setIndex((i) => Math.max(0, Math.min(images.length - 1, i + delta)));
@@ -189,127 +225,114 @@ function Session({
     return () => window.removeEventListener('keydown', navigate);
   }, [images, step]);
 
-  return (
-    <>
-      <header className="flex items-start justify-between gap-3 p-5">
-        <div>
-          <h2 id="viewer-title" className="text-lg font-semibold wrap-anywhere">
-            {name}
-          </h2>
-          <p className="mt-1 text-slate-400">
-            {formatLocalDay(start)} · {start.slice(11, 13)}:00–{start.slice(11, 13)}:59 Newfoundland time
-          </p>
-        </div>
-        <button className="archive-link -my-2 min-h-11" ref={closeButton} onClick={close}>
-          Close
-        </button>
-      </header>
-      {current ? (
-        <figure>
-          <Capture key={current.id} item={current} name={name} token={key} reject={reject} />
-          <figcaption className="flex flex-wrap items-center justify-between gap-3 p-4 tabular-nums sm:px-5">
-            <div aria-live="polite">
-              <time className="text-lg font-semibold" dateTime={current.captured_at}>
-                {current.captured_at.slice(11, 19)}
-              </time>
-              <p className="text-slate-400">
-                {index + 1} of {images.length}
-              </p>
-            </div>
-            <label className="flex items-center gap-2 text-slate-300">
-              Minute
-              <select
-                className="viewer-control"
-                value={minute(current)}
-                onChange={(event) => setIndex(images.findIndex((item) => minute(item) === event.target.value))}
-              >
-                {images.map((item, i) =>
-                  i && minute(images[i - 1]) === minute(item) ? null : <option key={item.id}>{minute(item)}</option>,
-                )}
-              </select>
-            </label>
-            <div className="flex grow gap-2 sm:grow-0">
-              <button className="viewer-control flex-1" disabled={!index} onClick={() => step(-1)}>
-                Previous
-              </button>
-              <button className="viewer-control flex-1" disabled={index === images.length - 1} onClick={() => step(1)}>
-                Next
-              </button>
-            </div>
-          </figcaption>
-        </figure>
-      ) : empty ? (
-        <div className="px-5 pb-5" role="status">
-          <p>{empty}</p>
-          <button className="archive-link min-h-11" onClick={backToHour}>
-            Back to hourly coverage
-          </button>
-        </div>
-      ) : key ? (
-        <div className="px-5 pb-5" role="status">
-          {error ? (
-            <>
-              {error}{' '}
-              <button
-                className="archive-link"
-                onClick={() => {
-                  setError('');
-                  setAttempt(attempt + 1);
-                }}
-              >
-                Try again
-              </button>
-            </>
-          ) : (
-            'Loading captures…'
-          )}
-        </div>
-      ) : (
-        <form
-          className="px-5 pb-5"
-          autoComplete="off"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const input = event.currentTarget.querySelector('input')!;
-            const value = input.value.trim().replace(/^Bearer\s+/i, '');
-            if (!value || key) return;
-            input.value = '';
-            setToken(value);
-          }}
-        >
-          <p id="key-help" className="mb-4 text-slate-300">
-            Archived images aren’t currently available to the public. Enter your API key to view{' '}
-            {target.length === 5 ? `captures at ${target}` : 'them'}.
-          </p>
-          <label className="font-semibold">
-            API key
-            <input
-              type="password"
-              required
-              pattern=".*\S.*"
-              ref={(input) => {
-                if (input) input.autofocus = true;
-              }}
-              autoFocus
-              autoComplete="off"
-              aria-describedby="key-help key-retention"
-              className="viewer-control mt-2 block w-full text-base font-normal"
-            />
-          </label>
-          <p id="key-retention" className="mt-2 text-xs leading-5 text-slate-400">
-            This tab remembers your key until it expires, you reload, or you select Forget key.
-          </p>
-          {message && (
-            <p className="mt-3 text-orange-300" role="alert">
-              {message}
+  if (current)
+    return (
+      <figure>
+        <Capture key={current.id} item={current} name={name} token={token} reject={reject} />
+        <figcaption className="flex flex-wrap items-center justify-between gap-3 p-4 tabular-nums sm:px-5">
+          <div aria-live="polite">
+            <time className="text-lg font-semibold" dateTime={current.captured_at}>
+              {current.captured_at.slice(11, 19)}
+            </time>
+            <p className="text-slate-400">
+              {index + 1} of {images.length}
             </p>
-          )}
-          <button className="mt-5 min-h-11 w-full rounded-lg bg-sky-300 font-semibold text-slate-950 hover:bg-sky-200 disabled:opacity-70">
-            View captures
-          </button>
-        </form>
+          </div>
+          <label className="flex items-center gap-2 text-slate-300">
+            Minute
+            <select
+              className="viewer-control"
+              value={minute(current)}
+              onChange={(event) => setIndex(images.findIndex((item) => minute(item) === event.target.value))}
+            >
+              {Array.from(new Set(images.map(minute)), (time) => (
+                <option key={time}>{time}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex grow gap-2 sm:grow-0">
+            <button className="viewer-control flex-1" disabled={!index} onClick={() => step(-1)}>
+              Previous
+            </button>
+            <button className="viewer-control flex-1" disabled={index === images.length - 1} onClick={() => step(1)}>
+              Next
+            </button>
+          </div>
+        </figcaption>
+      </figure>
+    );
+  if (empty)
+    return (
+      <div className="px-5 pb-5" role="status">
+        <p>{empty}</p>
+        <button className="archive-link min-h-11" onClick={backToHour}>
+          Back to hourly coverage
+        </button>
+      </div>
+    );
+  return (
+    <div className="px-5 pb-5" role="status">
+      {failed ? (
+        <Failure
+          scope="Captures"
+          retry={() => {
+            setFailed(false);
+            setAttempt(attempt + 1);
+          }}
+        />
+      ) : (
+        'Loading captures…'
       )}
-    </>
+    </div>
+  );
+}
+
+function KeyForm({ target }: { target: string }) {
+  const { message, setToken } = useImageAccess();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <form
+      className="px-5 pb-5"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const input = inputRef.current;
+        if (!input) return;
+        const value = input.value.trim().replace(/^Bearer\s+/i, '');
+        if (!value) return;
+        input.value = '';
+        setToken(value);
+      }}
+    >
+      <p id="key-help" className="mb-4 text-slate-300">
+        Archived images aren’t currently available to the public. Enter your API key to view{' '}
+        {target.length === 5 ? `captures at ${target}` : 'them'}.
+      </p>
+      <label className="font-semibold">
+        API key
+        <input
+          type="password"
+          required
+          pattern=".*\S.*"
+          ref={inputRef}
+          autoFocus
+          autoComplete="off"
+          aria-describedby="key-help key-retention"
+          className="viewer-control mt-2 block w-full text-base font-normal"
+        />
+      </label>
+      <p id="key-retention" className="mt-2 text-xs leading-5 text-slate-400">
+        This tab remembers your key until it expires, you reload, or you select Forget key.
+      </p>
+      {message && (
+        <p className="mt-3 text-orange-300" role="alert">
+          {message}
+        </p>
+      )}
+      <button className="mt-5 min-h-11 w-full rounded-lg bg-sky-300 font-semibold text-slate-950 hover:bg-sky-200 disabled:opacity-70">
+        View captures
+      </button>
+    </form>
   );
 }
 
@@ -350,19 +373,14 @@ function Capture({
   return (
     <div className="grid aspect-video max-h-[60dvh] w-full place-items-center bg-slate-950">
       {failed ? (
-        <p role="alert">
-          Couldn’t load this capture.{' '}
-          <button
-            className="archive-link"
-            onClick={() => {
-              setFailed(false);
-              setSrc('');
-              setAttempt(attempt + 1);
-            }}
-          >
-            Try again
-          </button>
-        </p>
+        <Failure
+          scope="This capture"
+          retry={() => {
+            setFailed(false);
+            setSrc('');
+            setAttempt(attempt + 1);
+          }}
+        />
       ) : src ? (
         <img
           className="h-full max-h-[60dvh] w-full object-contain"

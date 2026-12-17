@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { CameraSummary } from './api';
-import { pad, type groupCameras } from './coverage';
+import { hours, pad, type groupCameras } from './coverage';
 
 type Props = {
   groups: ReturnType<typeof groupCameras>;
@@ -14,6 +14,11 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
   const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState(date);
   const [selectedHour, setSelectedHour] = useState(hour?.toString() ?? '');
+  function changeDate(value: string) {
+    setSelectedDate(value);
+    if (!value) setSelectedHour('');
+  }
+
   function showCoverage(slug: string) {
     const [year, month, day] = selectedDate.split('-');
     void navigate({
@@ -45,8 +50,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
           onChange={(event) => {
             const slug = event.target.value;
             if (slug && selectedDate) return showCoverage(slug);
-            setSelectedDate('');
-            setSelectedHour('');
+            changeDate('');
             void navigate({ to: '/', search: slug ? { camera: slug } : {}, resetScroll: false });
           }}
         >
@@ -65,10 +69,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
               min="0001-01-01"
               max="9998-12-31"
               value={selectedDate}
-              onChange={(event) => {
-                setSelectedDate(event.target.value);
-                if (!event.target.value) setSelectedHour('');
-              }}
+              onChange={(event) => changeDate(event.target.value)}
             />
           </label>
           <label>
@@ -79,7 +80,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
               onChange={(event) => setSelectedHour(event.target.value)}
             >
               <option value="">All hours</option>
-              {Array.from({ length: 24 }, (_, i) => (
+              {hours.map((i) => (
                 <option key={i} value={i}>
                   {pad(i)}:00
                 </option>
@@ -92,8 +93,7 @@ export function Lookup({ groups, camera, date = '', hour }: Props) {
                 type="button"
                 className="archive-link min-h-11"
                 onClick={() => {
-                  setSelectedDate('');
-                  setSelectedHour('');
+                  changeDate('');
                   if (date) void navigate({ to: '/', search: { camera: camera.camera } });
                 }}
               >

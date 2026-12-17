@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react';
 import { getRouteApi } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { getCoverageOverviewOptions, type CameraSummary, type OverviewResponse } from './api';
-import { Archive, Guide, Failure } from './archive';
+import { Guide, Failure } from './archive';
 import { CameraCard } from './CameraCard';
 import { useMonthlyCoverage, type ArchiveYear } from './useMonthlyCoverage';
 import { Lookup } from './Lookup';
+import { groupCameras } from './coverage';
 import coast from './coast.svg';
 
-import { groupCameras } from './coverage';
 const route = getRouteApi('/');
 
 export function Home() {
@@ -23,10 +23,10 @@ export function Home() {
   }
 
   return (
-    <Archive>
+    <>
       <Introduction interval={overview.data?.interval_seconds} />
       {cameraList()}
-    </Archive>
+    </>
   );
 }
 

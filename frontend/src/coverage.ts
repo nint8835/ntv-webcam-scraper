@@ -3,8 +3,13 @@ import type { Bucket, CameraSummary } from './api';
 export type ArchiveMonth = { year: number; month: number };
 export const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+export const hours = Array.from({ length: 24 }, (_, hour) => hour);
 export const pad = (value: number) => String(value).padStart(2, '0');
 export const formatCount = (count: number) => count.toLocaleString('en-CA');
+
+export function formatCaptures(count: number) {
+  return `${formatCount(count)} ${count === 1 ? 'capture' : 'captures'}`;
+}
 
 export function formatLocalDay(timestamp: string) {
   const [year, month, day] = timestamp.slice(0, 10).split('-');
@@ -22,8 +27,8 @@ export function coverageLabel(period: string, bucket: Bucket, camera: string) {
   const value = bucket.completeness[camera];
   if (value === undefined) return `${period} · Outside recorded range`;
 
-  const count = formatCount(bucket.counts[camera] ?? 0);
-  return `${period} · ${formatPercent(value)} · ${count} captures`;
+  const count = formatCaptures(bucket.counts[camera] ?? 0);
+  return `${period} · ${formatPercent(value)} · ${count}`;
 }
 
 export function coverageColor(value: number | undefined) {

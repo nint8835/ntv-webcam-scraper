@@ -2,11 +2,10 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useGetMonthCoverageQuery, type CameraSummary, type Bucket } from './api';
 import { Failure } from './archive';
-import { coverageColor, coverageLabel, monthNames, pad, type ArchiveMonth } from './coverage';
+import { coverageColor, coverageLabel, hours, monthNames, pad, type ArchiveMonth } from './coverage';
 import { MinuteCoverage, Nearby } from './MinuteCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
-const hours = Array.from({ length: 24 }, (_, hour) => hour);
 
 export function HourlyCoverage({ period, summary }: { period: ArchiveMonth; summary: CameraSummary }) {
   const { camera } = route.useParams();

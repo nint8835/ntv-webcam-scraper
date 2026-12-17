@@ -1,20 +1,20 @@
 import { Lookup } from './Lookup';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useGetCoverageOverviewQuery, useGetYearCoverageQuery, type CameraSummary } from './api';
-import { Archive, Summary, Guide, Failure } from './archive';
-import { formatCount, formatLocalDay, formatPercent, groupCameras, pad, type ArchiveMonth } from './coverage';
+import { Summary, Guide, Failure } from './archive';
+import { formatCaptures, formatLocalDay, formatPercent, groupCameras, pad, type ArchiveMonth } from './coverage';
 import { HourlyCoverage } from './HourlyCoverage';
 
 const route = getRouteApi('/cameras/$camera/$year/$month');
 
 export function CameraPage() {
   return (
-    <Archive>
+    <>
       <Link className="archive-link mb-5 inline-block" to="/">
         ← All cameras
       </Link>
       <CameraMonth />
-    </Archive>
+    </>
   );
 }
 
@@ -35,10 +35,10 @@ function CameraMonth() {
   }
 
   const monthKey = params.year + '-' + pad(period.month);
-  const date = new Date(monthKey + '-01T12:00:00');
+  const date = new Date(monthKey + '-01');
   const selectedDate = day ? monthKey + '-' + pad(day) : '';
-  const invalidDay = day && new Date(selectedDate + 'T12:00:00').getDate() !== day;
-  const title = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const invalidDay = day && new Date(selectedDate).getUTCDate() !== day;
+  const title = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
   return (
     <>
@@ -92,8 +92,8 @@ function MonthSummary({ camera, period, monthKey }: { camera: CameraSummary; per
         'Month outside recorded range'
       ) : (
         <>
-          <strong className="text-slate-100">{formatPercent(value)}</strong> of expected captures · {formatCount(count)}{' '}
-          {count === 1 ? 'capture' : 'captures'}
+          <strong className="text-slate-100">{formatPercent(value)}</strong> of expected captures ·{' '}
+          {formatCaptures(count)}
           {first.startsWith(monthKey) && (
             <>
               {' '}
@@ -113,13 +113,14 @@ function MonthSummary({ camera, period, monthKey }: { camera: CameraSummary; per
 }
 
 function inArchive(camera: CameraSummary, { year, month }: ArchiveMonth) {
-  const key = `${year}-${pad(month)}`;
+  const key = `${String(year).padStart(4, '0')}-${pad(month)}`;
   return key >= camera.first_captured_at.slice(0, 7) && key <= camera.last_captured_at.slice(0, 7);
 }
 
 function adjacentMonth({ year, month }: ArchiveMonth, offset: -1 | 1) {
-  const date = new Date(year, month - 1 + offset, 1);
-  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+  if (month + offset === 0) return { year: year - 1, month: 12 };
+  if (month + offset === 13) return { year: year + 1, month: 1 };
+  return { year, month: month + offset };
 }
 
 type MonthLinkProps = {
@@ -131,7 +132,7 @@ type MonthLinkProps = {
 function MonthLink({ camera, period, children }: MonthLinkProps) {
   if (!inArchive(camera, period)) return null;
 
-  const params = { camera: camera.camera, year: String(period.year), month: pad(period.month) };
+  const params = { camera: camera.camera, year: String(period.year).padStart(4, '0'), month: pad(period.month) };
   return (
     <Link className="archive-link" to={route.id} params={params} search={{}}>
       {children}
